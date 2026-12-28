@@ -1,0 +1,8 @@
+import PageHeader from "../components/PageHeader";
+import ChartCard from "../components/ChartCard";
+import { cashFlowBars } from "../data/mockData";
+import { CalendarRange, Sparkles } from "lucide-react";
+
+export default function Forecast() {
+  return <><PageHeader title="Cash flow forecast" description="A future view of expected cash movement. Forecast calculations will be added in a later stage." action={<button className="inline-flex items-center gap-2 rounded-xl border border-white bg-white/80 px-3 py-2.5 text-[11px] font-semibold text-slate-600"><CalendarRange size={14}/> 30 days</button>} /><div className="grid gap-4 xl:grid-cols-[1.5fr_1fr]"><ChartCard title="Illustrative cash-flow trend" subtitle="Sample monthly income and expenses" data={cashFlowBars}/><section className="glass-card rounded-2xl p-5"><div className="mb-4 flex items-center gap-2"><Sparkles size={17} className="text-accent"/><h2 className="font-['Manrope'] text-sm font-extrabold">Forecast highlights</h2></div><div className="space-y-3">{[["30-day outlook","Coming soon"],["60-day outlook","Coming soon"],["90-day outlook","Coming soon"]].map(([a,b])=><div key={a} className="flex items-center justify-between rounded-xl bg-white/70 p-3"><span className="text-xs font-semibold text-slate-600">{a}</span><span className="text-[10px] font-bold text-accent">{b}</span></div>)}</div><p className="mt-5 text-[10px] leading-4 text-slate-400">No predictive model or live financial data is connected in Stage 1.</p></section></div></>;
+}

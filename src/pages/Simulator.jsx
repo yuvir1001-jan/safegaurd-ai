@@ -1,0 +1,6 @@
+import PageHeader from "../components/PageHeader";
+import { SlidersHorizontal, Sparkles } from "lucide-react";
+
+export default function Simulator() {
+  return <><PageHeader title="Scenario simulator" description="Explore how hypothetical business events could affect available cash."/><section className="glass-card max-w-3xl rounded-2xl p-5 sm:p-7"><div className="mb-5 flex items-center gap-3"><div className="rounded-xl bg-[#edf1fa] p-3 text-ink"><SlidersHorizontal size={20}/></div><div><h2 className="font-['Manrope'] text-sm font-extrabold">Create a what-if scenario</h2><p className="mt-1 text-[10px] text-slate-400">Controls are placeholders for the next development stage.</p></div></div><div className="grid gap-4 sm:grid-cols-2">{[["Sales change","Example: +10%"],["Expense change","Example: +5%"],["Payment delay","Example: 15 days"],["One-time cost","Example: ₹50,000"]].map(([label,placeholder])=><label key={label} className="text-[11px] font-semibold text-slate-500">{label}<input disabled placeholder={placeholder} className="mt-2 w-full rounded-xl border border-slate-200 bg-white/70 px-3 py-3 text-xs text-slate-400 outline-none"/></label>)}</div><button disabled className="mt-5 flex items-center gap-2 rounded-xl bg-ink/40 px-4 py-3 text-[11px] font-bold text-white"><Sparkles size={14}/> Run simulation · Coming soon</button></section></>;
+}

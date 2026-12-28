@@ -1,0 +1,74 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  color: #17243a;
+  background: #eaf0fa;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+button, input { font: inherit; }
+
+
+.app-shell {
+  background:
+    radial-gradient(
+      circle at 10% 10%,
+      rgba(180, 198, 255, 0.55),
+      transparent 35%
+    ),
+    radial-gradient(
+      circle at 90% 15%,
+      rgba(213, 190, 255, 0.55),
+      transparent 35%
+    ),
+    radial-gradient(
+      circle at 50% 100%,
+      rgba(190, 225, 255, 0.45),
+      transparent 40%
+    ),
+    linear-gradient(135deg, #e9edff, #eef2ff, #e5edff);
+}
+
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+
+  box-shadow:
+    0 8px 32px rgba(45, 62, 91, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+
+  border-radius: 18px;
+  transition: all 0.3s ease;
+}
+
+.glass-card:hover {
+  background: rgba(255, 255, 255, 0.58);
+  box-shadow: 0 12px 38px rgba(45, 62, 91, 0.13);
+  transform: translateY(-2px);
+}
+
+.nav-link-active {
+  color: #fff;
+  background: #17243a;
+  box-shadow: 0 8px 18px rgba(23, 36, 58, .16);
+}
+
+.nav-link { transition: background .2s ease, color .2s ease, transform .2s ease; }
+.nav-link:not(.nav-link-active):hover { background: rgba(226, 232, 244, .8); }
+.soft-scrollbar { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+
+@media (max-width: 1023px) {
+  .sidebar-backdrop { background: rgba(20, 31, 49, .38); }
+}
