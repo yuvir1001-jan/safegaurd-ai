@@ -9,6 +9,117 @@ pd.set_option('display.max_colwidth',None)
 def connect_database():
     connection = sqlite3.connect("business_finance.db")  #business_finance.db is the database filename
     return connection
+def create_transactions_table(connection):
+    query = """
+    CREATE TABLE IF NOT EXISTS transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    date TEXT NOT NULL,
+    category TEXT NOT NULL,
+    type TEXT NOT NULL,
+    amount REAL NOT NULL
+    )"""
+
+    connection.execute(query)
+    connection.commit()  #commit() saves the data permanently
+
+
+def insert_transaction(connection, transaction):
+
+    query = """
+    SELECT * FROM transactions
+    WHERE date = ?
+    AND category = ?
+    AND type = ?
+    AND amount = ?
+    """
+
+    existing = connection.execute(query, (
+        transaction["date"],
+        transaction["category"],
+        transaction["type"],
+        transaction["amount"]
+    )).fetchone()
+
+    if existing:
+        print("Transaction already exists. Skipping...")
+        return
+
+    query = """
+    INSERT INTO transactions (date, category, type, amount)
+    VALUES (?, ?, ?, ?)
+    """
+
+    connection.execute(query, (
+        transaction["date"],
+        transaction["category"],
+        transaction["type"],
+        transaction["amount"]
+    ))
+
+    connection.commit()
+
+
+def get_database_transactions(connection):
+    query = """
+    SELECT * FROM transactions
+    """
+    cursor = connection.execute(query)
+    transactions = cursor.fetchall()
+    return transactions
+
+def database_to_dataframe(connection):
+    query = """
+    SELECT * FROM transactions
+    """
+    df = pd.read_sql_query(query, connection)
+    return df
+
+def insert_multiple_transactions(connection, transactions):
+    for transaction in transactions: 
+        insert_transaction(connection, transaction)
+    print("All transactions saved successfully.")
+
+# def insert_multiple_transactions(connections, transactions):
+#     for transaction in transactions:
+#         insert_transaction(connection, transaction)
+#     print("all transactionns saved successfully.")
+
+def input_transactions_to_database(connection):
+    incomes = get_transactions("income")
+    expenses = get_transactions("expense")
+    all_transactions = incomes + expenses
+    insert_multiple_transactions(connection, all_transactions)
+    print("Transactions saved to database successfully.")
+
+def get_transactions_for_calculation(connection):
+    df = database_to_dataframe(connection)
+
+    if df.empty:
+        print("No transactions found in database.")
+        return df
+
+    df = df.drop(columns=["id"])
+
+    raw_dates = df["date"].astype(str)
+
+    # Try both date formats
+    df["date"] = pd.to_datetime(
+        raw_dates,
+        format="mixed",
+        dayfirst=True,
+        errors="coerce"
+    )
+
+    df = df.dropna(subset=["date"])
+
+    df = df.sort_values(by="date")
+
+    return df
+
+def clear_test_transactions(connection):
+    connection.execute("DELETE FROM transactions")
+    connection.commit()
+    print("All test  transactions cleared successfully.")
 
 def get_transaction(transaction_type):
     date = input("Enter transaction date (dd/mm/yyyy): ")
@@ -597,89 +708,83 @@ def generate_financial_insights(trends, health_report, risks):
 
     return insights
 
+
 def calculate_cash_flow():
 
-    # Get transactions
-    incomes = get_transactions("income")
-    expenses = get_transactions("expense")
+    #Retrieve transactions from SQLite
+    connection = connect_database()
 
-    # Create DataFrame
-    df = create_dataframe(incomes, expenses)
+    df = get_transactions_for_calculation(connection)
 
-    # Convert dates
-    df = convert_dates(df)
+    connection.close()
 
-    # Validate missing data
-    df, missing_data = validate_missing_data(df)
+    if df.empty:
+        print("No transactions available for calculation.")
+        return
 
-    # Validate amounts
-    df, invalid_amounts = validate_amounts(df)
-
-    # Detect duplicates
-    df, duplicates = detect_duplicates(df)
-
-    # Sort transactions
+    # Sort and separate transactions
     df = sort_transactions(df)
+
+    income_df, expense_df = filter_transactions(df)
 
     # Get opening balance
     opening_cash = get_opening_balance()
-
-    # Filter transactions
-    income_df, expense_df = filter_transactions(df)
 
     # Calculate totals
     total_income, total_expenses, net_cash_flow = calculate_pandas_totals(
         income_df, expense_df
     )
 
-    # Category analysis
+    # Category-wise analysis
     income_category, expense_category = category_analysis(
         income_df, expense_df
     )
 
-    # Daily running balance
+    # Daily and monthly reports
     daily_summary = calculate_running_balance(df, opening_cash)
 
-    # Monthly report
     monthly_report = monthly_cash_report(df)
 
-    #Cash flow status
+    # Cash flow status and minimum balance
     status = cash_flow_status(net_cash_flow)
 
-    # Low cash alert
-    minimum_balance = float(input("Enter minimum cash balance threshold: "))
+    minimum_balance = float(
+        input("Enter minimum cash balance threshold: ")
+    )
 
-    # Historical analysis
+    alerts = check_cash_alert(daily_summary, minimum_balance)
+
+    summary = financial_summary(
+        opening_cash, total_income, total_expenses
+    )
+
+    # Historical cash flow analysis
     historical_report = historical_cash_flow_analysis(df)
 
-    #Average daily values
+    # Calculate average daily values
     daily_history, average_income, average_expenses = (
         calculate_average_daily_values(df)
     )
 
-    #Moving averages
+    # Calculate moving averages
     moving_average = calculate_moving_averages(daily_history)
 
-    # Get the latest available cash balance and transaction date
+    # Generate 30, 60 and 90-day forecasts
     current_balance = daily_summary["closing_balance"].iloc[-1]
     last_date = daily_history.index[-1]
 
-    # 30-day forecast
     forecast_30 = generate_forecast(
         current_balance, last_date, moving_average, 30
     )
 
-    # 60-day forecast
     forecast_60 = generate_forecast(
         current_balance, last_date, moving_average, 60
     )
 
-    # 90-day forecast
     forecast_90 = generate_forecast(
         current_balance, last_date, moving_average, 90
     )
 
-    # Combined forecast report
     forecasts = {
         "30 Days": forecast_30,
         "60 Days": forecast_60,
@@ -688,50 +793,23 @@ def calculate_cash_flow():
 
     forecast_report = generate_forecast_report(forecasts)
 
-    # Cash shortage prediction
-    shortage_30 = predict_cash_shortage(forecast_30, minimum_balance)
-    shortage_60 = predict_cash_shortage(forecast_60, minimum_balance)
-    shortage_90 = predict_cash_shortage(forecast_90, minimum_balance)
-
-    print("\n--- HISTORICAL CASH FLOW REPORT ---")
-    print(historical_report)
-
-    print("\n--- AVERAGE DAILY VALUES ---")
-    print("Average Daily Income:", average_income)
-    print("Average Daily Expenses:", average_expenses)
-
-    print("\n--- 7-DAY MOVING AVERAGE ---")
-    print(moving_average.tail(7))
-
-    print("\n--- CASH FLOW FORECAST REPORT ---")
-    print(forecast_report)
-
-    print("\n--- CASH SHORTAGE PREDICTION ---")
-
-    for period, shortage in {
-        "30 Days": shortage_30,
-        "60 Days": shortage_60,
-        "90 Days": shortage_90
-    }.items():
-
-        if shortage is None:
-            print(f"{period}: No cash shortage predicted.")
-
-        else:
-            print(f"{period}: Possible cash shortage!")
-            print("Date:", shortage["shortage_date"])
-            print("Expected Balance:", shortage["expected_balance"])
-    alerts = check_cash_alert(daily_summary, minimum_balance)
-
-    # Financial summary
-    summary = financial_summary(
-        opening_cash, total_income, total_expenses
+    # Predict possible cash shortages
+    shortage_30 = predict_cash_shortage(
+        forecast_30, minimum_balance
     )
 
-    # Income nd Expense Trends
+    shortage_60 = predict_cash_shortage(
+        forecast_60, minimum_balance
+    )
+
+    shortage_90 = predict_cash_shortage(
+        forecast_90, minimum_balance
+    )
+
+    # Financial trends
     trends = analyse_financial_trends(monthly_report)
 
-    #Cash Flow Health
+    # Cash flow health
     health_report = analyse_cash_flow_health(
         total_income,
         total_expenses,
@@ -739,7 +817,7 @@ def calculate_cash_flow():
         average_expenses
     )
 
-    # Financial Risk Indicators
+    # Identify financial risks
     risks = identify_financial_risks(
         health_report,
         moving_average,
@@ -747,70 +825,99 @@ def calculate_cash_flow():
         minimum_balance
     )
 
-    #Financial Insights
+    #Generate financial insights
     insights = generate_financial_insights(
         trends,
         health_report,
         risks
     )
 
-    # Display Financial Insights
-    print("\n===== FINANCIAL TRENDS =====")
-    print("Income Trend:", trends["income_trend"])
-    print("Expense Trend:", trends["expense_trend"])
+    # Display reports
+    print("\n===== CASH FLOW SUMMARY =====")
+    print(summary)
 
-    print("\n===== CASH FLOW HEALTH =====")
-    for key, value in health_report.items():
-        print(f"{key}: {value}")
+    print("\n===== TOTAL INCOME =====")
+    print(total_income)
 
-    print("\n===== FINANCIAL RISK INDICATORS =====")
-    for risk in risks:
-        print("-", risk)
+    print("\n===== TOTAL EXPENSES =====")
+    print(total_expenses)
 
-    print("\n===== FINANCIAL INSIGHTS & RECOMMENDATIONS =====")
-    for insight in insights:
-        print("-", insight)
+    print("\n===== NET CASH FLOW =====")
+    print(net_cash_flow)
 
-    # REPORTS
+    print("\n===== CASH FLOW STATUS =====")
+    print(status)
 
-    print("\n===== CATEGORY-WISE INCOME =====")
-    print(income_category)
-
-    print("\n===== CATEGORY-WISE EXPENSES =====")
-    print(expense_category)
-
-    print("\n===== DAILY CASH BALANCE =====")
+    print("\n===== DAILY CASH FLOW =====")
     print(daily_summary)
 
     print("\n===== MONTHLY CASH REPORT =====")
     print(monthly_report)
 
-    print("\n===== CASH FLOW STATUS =====")
-    print(status)
+    print("\n===== INCOME CATEGORY ANALYSIS =====")
+    print(income_category)
 
-    print("\n===== LOW CASH ALERTS =====")
-    if alerts.empty:
-        print("No low cash alerts.")
-    else:
-        print(alerts)
+    print("\n===== EXPENSE CATEGORY ANALYSIS =====")
+    print(expense_category)
 
-    print("\n===== FINANCIAL SUMMARY =====")
-    for key, value in summary.items():
-        print(f"{key}: {value}")
+    print("\n===== HISTORICAL CASH FLOW =====")
+    print(historical_report)
 
-    print("\n===== DATA VALIDATION =====")
-    print("Missing data:\n", missing_data)
-    print("Invalid amounts:\n", invalid_amounts)
-    print("Duplicate transactions:\n", duplicates)
+    print("\n===== AVERAGE DAILY INCOME =====")
+    print(average_income)
 
-    print("\n===== SORTED TRANSACTIONS =====")
-    print(df)
+    print("\n===== AVERAGE DAILY EXPENSES =====")
+    print(average_expenses)
+
+    print("\n===== MOVING AVERAGES =====")
+    print(moving_average)
+
+    print("\n===== FORECAST REPORT =====")
+    print(forecast_report)
+
+    print("\n===== CASH SHORTAGE PREDICTIONS =====")
+
+    for period, shortage in [
+        ("30 Days", shortage_30),
+        ("60 Days", shortage_60),
+        ("90 Days", shortage_90)
+    ]:
+        print(f"\n{period}:")
+        if shortage is None:
+            print("No cash shortage predicted.")
+        else:
+            print(shortage)
+
+    print("\n===== FINANCIAL TRENDS =====")
+    print(trends)
+
+    print("\n===== CASH FLOW HEALTH =====")
+    print(health_report)
+
+    print("\n===== FINANCIAL RISKS =====")
+    for risk in risks:
+        print("-", risk)
+
+    print("\n===== FINANCIAL INSIGHTS =====")
+    for insight in insights:
+        print("-", insight)
+
+    print("\n===== CASH ALERTS =====")
+    for alert in alerts:
+        print("-", alert)
 
 
-# calculate_cash_flow()
+if __name__ == "__main__":
+   
+    calculate_cash_flow()
 
-connection = connect_database()
-print("Database connected successfully.")
-connection.close()
+
+
+
+
+
+
+
+
 
 
