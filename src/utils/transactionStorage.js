@@ -42,5 +42,5 @@ export function saveTransactions(transactions) {
 
 // Har transaction ke liye unique ID banata hai
 export function createTransactionId() {
-  return `tx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  return `CG-${Date.now()}`;
 }

@@ -1,7 +1,473 @@
+
+import { useState, useEffect } from "react";
 import PageHeader from "../components/PageHeader";
 import { recentTransactions } from "../data/mockData";
-import { Download, Plus, Search } from "lucide-react";
+import { Download, Plus, Search, Trash2 } from "lucide-react";
+
+const API_URL = "http://127.0.0.1:8000";
 
 export default function Transactions() {
-  return <><PageHeader title="Transactions" description="Review money moving in and out of your business." action={<button className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[11px] font-bold text-white"><Plus size={14}/> Add transaction</button>} /><section className="glass-card overflow-hidden rounded-2xl"><div className="flex flex-wrap items-center justify-between gap-3 p-5"><div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 py-2 text-slate-400"><Search size={14}/><input placeholder="Search transactions..." className="w-40 bg-transparent text-xs outline-none sm:w-56"/></div><button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 py-2 text-[10px] font-bold text-slate-500"><Download size={13}/> Export</button></div><div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left"><thead className="bg-slate-50/70 text-[9px] uppercase tracking-wider text-slate-400"><tr>{["Transaction","Category","Date","Amount","Status"].map(x=><th key={x} className="px-5 py-3 font-bold">{x}</th>)}</tr></thead><tbody>{recentTransactions.map(tx=><tr key={tx.id} className="border-t border-slate-100 text-[11px]"><td className="px-5 py-4 font-bold text-ink">{tx.name}<p className="mt-1 text-[9px] font-normal text-slate-400">{tx.id}</p></td><td className="px-5 py-4 text-slate-500">{tx.category}</td><td className="px-5 py-4 text-slate-500">{tx.date}</td><td className="px-5 py-4 font-bold text-ink">{tx.amount}</td><td className="px-5 py-4 text-slate-500">{tx.status}</td></tr>)}</tbody></table></div><p className="p-4 text-[10px] text-slate-400">Demo transactions only. Add, search, and export controls are visual placeholders in Stage 1.</p></section></>;
+  const [transactions, setTransactions] = useState([]);
+  const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState("");
+  const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState("success");
+
+  const [formData, setFormData] = useState({
+    type: "income",
+    amount: "",
+    category: "",
+    date: new Date().toISOString().slice(0, 10),
+    description: "",
+    status: "Pending",
+  });
+
+  // Load transactions from backend
+  async function loadBackendTransactions() {
+    try {
+      const response = await fetch(`${API_URL}/transactions`);
+
+      if (!response.ok) {
+        throw new Error("Could not load transactions.");
+      }
+
+      const data = await response.json();
+
+      setTransactions(
+        Array.isArray(data) ? data : data.transactions || []
+      );
+    } catch (error) {
+      showPageMessage(
+        "Backend se transactions load nahi ho paye.",
+        "error"
+      );
+    }
+  }
+
+  useEffect(() => {
+    loadBackendTransactions();
+  }, []);
+
+  // Hide message after 3 seconds
+  useEffect(() => {
+    if (!message) return;
+
+    const timer = setTimeout(() => {
+      setMessage("");
+    }, 3000);
+
+    return () => clearTimeout(timer);
+  }, [message]);
+
+  function showPageMessage(text, type = "success") {
+    setMessageType(type);
+    setMessage(text);
+  }
+
+  function handleChange(e) {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value,
+    });
+  }
+
+  // Add transaction to backend
+  async function handleSubmit(e) {
+    e.preventDefault();
+
+    if (
+      !formData.amount ||
+      Number(formData.amount) <= 0 ||
+      !formData.category.trim()
+    ) {
+      showPageMessage(
+        "Please enter valid transaction details.",
+        "error"
+      );
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_URL}/transactions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          ...formData,
+          amount: Number(formData.amount),
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Transaction could not be saved.");
+      }
+
+      await response.json();
+
+      await loadBackendTransactions();
+
+      setFormData({
+        type: "income",
+        amount: "",
+        category: "",
+        date: new Date().toISOString().slice(0, 10),
+        description: "",
+        status: "Pending",
+      });
+
+      setShowForm(false);
+
+      showPageMessage("Transaction saved successfully!");
+    } catch (error) {
+      showPageMessage(
+        "Transaction save nahi hua. Backend check karo.",
+        "error"
+      );
+    }
+  }
+
+  // Delete transaction from backend
+  async function deleteTransaction(id) {
+    const confirmDelete = window.confirm(
+      "Are you sure you want to delete this transaction?"
+    );
+
+    if (!confirmDelete) return;
+
+    try {
+      const response = await fetch(
+        `${API_URL}/transactions/${encodeURIComponent(id)}`,
+        {
+          method: "DELETE",
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Delete failed.");
+      }
+
+      await loadBackendTransactions();
+
+      showPageMessage("Transaction deleted successfully!");
+    } catch (error) {
+      showPageMessage(
+        "Transaction delete nahi hua.",
+        "error"
+      );
+    }
+  }
+
+  // Search transactions
+  const filteredTransactions = transactions.filter(tx =>
+    (
+      (tx.category || "") +
+      " " +
+      (tx.description || "") +
+      " " +
+      (tx.type || "") +
+      " " +
+      (tx.status || "")
+    ).toLowerCase().includes(search.toLowerCase())
+  );
+
+  // Include demo transactions
+  const displayTransactions = [
+    ...filteredTransactions,
+    ...recentTransactions
+      .filter(tx =>
+        (tx.name + " " + tx.category)
+          .toLowerCase()
+          .includes(search.toLowerCase())
+      )
+      .map(tx => ({
+        ...tx,
+        isDemo: true,
+      }))
+  ];
+
+  // Export CSV
+  function exportTransactions() {
+    if (transactions.length === 0) {
+      showPageMessage(
+        "No transactions available to export.",
+        "error"
+      );
+      return;
+    }
+
+    const rows = [
+      [
+        "ID",
+        "Type",
+        "Amount",
+        "Category",
+        "Date",
+        "Description",
+        "Status"
+      ],
+      ...transactions.map(tx => [
+        tx.id,
+        tx.type,
+        tx.amount,
+        tx.category,
+        tx.date,
+        tx.description || "",
+        tx.status || "Pending",
+      ])
+    ];
+
+    const csv = rows.map(row =>
+      row.map(value =>
+        `"${String(value).replace(/"/g, '""')}"`
+      ).join(",")
+    ).join("\n");
+
+    const blob = new Blob([csv], {
+      type: "text/csv;charset=utf-8;"
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "cashguard-transactions.csv";
+    link.click();
+
+    URL.revokeObjectURL(url);
+
+    showPageMessage("Transactions exported successfully!");
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Transactions"
+        description="Review money moving in and out of your business."
+        action={
+          <button
+            onClick={() => setShowForm(!showForm)}
+            className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[11px] font-bold text-white"
+          >
+            <Plus size={14}/> Add transaction
+          </button>
+        }
+      />
+
+      {message && (
+        <div
+          className={`mb-4 rounded-xl border px-4 py-3 text-sm font-medium ${
+            messageType === "success"
+              ? "border-green-200 bg-green-50 text-green-700"
+              : "border-red-200 bg-red-50 text-red-700"
+          }`}
+        >
+          {message}
+        </div>
+      )}
+
+      {showForm && (
+        <section className="glass-card mb-5 rounded-2xl p-5">
+          <h3 className="mb-4 font-bold text-ink">
+            Add New Transaction
+          </h3>
+
+          <form
+            onSubmit={handleSubmit}
+            className="grid gap-4 sm:grid-cols-2"
+          >
+            <select
+              name="type"
+              value={formData.type}
+              onChange={handleChange}
+              className="rounded-xl border p-3 text-sm"
+            >
+              <option value="income">Income</option>
+              <option value="expense">Expense</option>
+            </select>
+
+            <input
+              type="number"
+              name="amount"
+              placeholder="Amount (₹)"
+              min="0.01"
+              step="0.01"
+              value={formData.amount}
+              onChange={handleChange}
+              className="rounded-xl border p-3 text-sm"
+              required
+            />
+
+            <input
+              type="text"
+              name="category"
+              placeholder="Category"
+              value={formData.category}
+              onChange={handleChange}
+              className="rounded-xl border p-3 text-sm"
+              required
+            />
+
+            <input
+              type="date"
+              name="date"
+              value={formData.date}
+              onChange={handleChange}
+              className="rounded-xl border p-3 text-sm"
+              required
+            />
+
+            <input
+              type="text"
+              name="description"
+              placeholder="Description"
+              value={formData.description}
+              onChange={handleChange}
+              className="rounded-xl border p-3 text-sm"
+            />
+
+            <select
+              name="status"
+              value={formData.status}
+              onChange={handleChange}
+              className="rounded-xl border p-3 text-sm"
+            >
+              <option value="Pending">Pending</option>
+              <option value="Received">Received</option>
+              <option value="Paid">Paid</option>
+            </select>
+
+            <div className="flex gap-3 sm:col-span-2">
+              <button
+                type="submit"
+                className="rounded-xl bg-ink px-5 py-2.5 text-xs font-bold text-white"
+              >
+                Save Transaction
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="rounded-xl border px-5 py-2.5 text-xs font-bold"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      <section className="glass-card overflow-hidden rounded-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 py-2 text-slate-400">
+            <Search size={14}/>
+
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Search transactions..."
+              className="w-40 bg-transparent text-xs outline-none sm:w-56"
+            />
+          </div>
+
+          <button
+            onClick={exportTransactions}
+            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 py-2 text-[10px] font-bold text-slate-500"
+          >
+            <Download size={13}/> Export
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[700px] text-left">
+            <thead className="bg-slate-50/70 text-[9px] uppercase tracking-wider text-slate-400">
+              <tr>
+                {[
+                  "Transaction",
+                  "Category",
+                  "Date",
+                  "Amount",
+                  "Status",
+                  "Action"
+                ].map(x => (
+                  <th
+                    key={x}
+                    className="px-5 py-3 font-bold"
+                  >
+                    {x}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+
+            <tbody>
+              {displayTransactions.map(tx => (
+                <tr
+                  key={tx.id}
+                  className="border-t border-slate-100 text-[11px]"
+                >
+                  <td className="px-5 py-4 font-bold text-ink">
+                    {tx.name || tx.description || tx.category}
+
+                    <p className="mt-1 text-[9px] font-normal text-slate-400">
+                      {tx.id}
+                    </p>
+                  </td>
+
+                  <td className="px-5 py-4 text-slate-500">
+                    {tx.category}
+                  </td>
+
+                  <td className="px-5 py-4 text-slate-500">
+                    {tx.date}
+                  </td>
+
+                  <td className="px-5 py-4 font-bold text-ink">
+                    {tx.isDemo
+                      ? tx.amount
+                      : `${tx.type === "income" ? "+" : "-"}₹${Number(tx.amount).toLocaleString("en-IN")}`
+                    }
+                  </td>
+
+                  <td className="px-5 py-4 text-slate-500">
+                    {tx.status || (tx.isDemo ? "Demo" : "Pending")}
+                  </td>
+
+                  <td className="px-5 py-4">
+                    {!tx.isDemo && (
+                      <button
+                        onClick={() => deleteTransaction(tx.id)}
+                        className="text-red-500 hover:text-red-700"
+                        title="Delete transaction"
+                      >
+                        <Trash2 size={15}/>
+                      </button>
+                    )}
+
+                    {tx.isDemo && "-"}
+                  </td>
+                </tr>
+              ))}
+
+              {displayTransactions.length === 0 && (
+                <tr>
+                  <td
+                    colSpan="6"
+                    className="p-8 text-center text-slate-400"
+                  >
+                    No transactions found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <p className="p-4 text-[10px] text-slate-400">
+          Your transactions are saved in the database.
+        </p>
+      </section>
+    </>
+  );
 }
+
