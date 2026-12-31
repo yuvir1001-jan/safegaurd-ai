@@ -1,8 +1,9 @@
 
-import { useState, useEffect } from "react";
+
+import { useState, useEffect, useRef } from "react";
 import PageHeader from "../components/PageHeader";
 import { recentTransactions } from "../data/mockData";
-import { Download, Plus, Search, Trash2 } from "lucide-react";
+import { Download, Plus, Search, Trash2, Upload } from "lucide-react";
 
 const API_URL = "http://127.0.0.1:8000";
 
@@ -12,6 +13,9 @@ export default function Transactions() {
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
+  const [uploading, setUploading] = useState(false);
+
+  const fileInputRef = useRef(null);
 
   const [formData, setFormData] = useState({
     type: "income",
@@ -71,6 +75,63 @@ export default function Transactions() {
     });
   }
 
+  // Upload CSV or Excel file
+  async function handleFileUpload(e) {
+    const file = e.target.files[0];
+
+    if (!file) return;
+
+    const validFile = /\.(csv|xlsx)$/i.test(file.name);
+
+    if (!validFile) {
+      showPageMessage(
+        "Please select a CSV or XLSX file.",
+        "error"
+      );
+      e.target.value = "";
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    setUploading(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/transactions/upload`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.detail || "File upload failed."
+        );
+      }
+
+      await loadBackendTransactions();
+
+      showPageMessage(
+        `Imported: ${result.imported}, Duplicates: ${result.skipped_duplicates}, Failed: ${result.failed}`,
+        result.failed > 0 ? "error" : "success"
+      );
+
+    } catch (error) {
+      showPageMessage(
+        error.message || "File upload failed. Check backend.",
+        "error"
+      );
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  }
+
   // Add transaction to backend
   async function handleSubmit(e) {
     e.preventDefault();
@@ -104,7 +165,6 @@ export default function Transactions() {
       }
 
       await response.json();
-
       await loadBackendTransactions();
 
       setFormData({
@@ -245,12 +305,34 @@ export default function Transactions() {
         title="Transactions"
         description="Review money moving in and out of your business."
         action={
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[11px] font-bold text-white"
-          >
-            <Plus size={14}/> Add transaction
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,.xlsx"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-bold text-ink disabled:opacity-50"
+            >
+              <Upload size={14}/>
+              {uploading ? "Uploading..." : "Upload File"}
+            </button>
+
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[11px] font-bold text-white"
+            >
+              <Plus size={14}/> Add transaction
+            </button>
+
+          </div>
         }
       />
 
@@ -470,4 +552,3 @@ export default function Transactions() {
     </>
   );
 }
-
