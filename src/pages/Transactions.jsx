@@ -1,9 +1,15 @@
 ﻿
-
 import { useState, useEffect, useRef } from "react";
 import PageHeader from "../components/PageHeader";
-
-import { Download, Plus, Search, Trash2, Upload, Database, Pencil } from "lucide-react";
+import {
+  Download,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+  Database,
+  Pencil
+} from "lucide-react";
 import { loadDemoData } from "../utils/api";
 
 const API_URL = "http://127.0.0.1:8000";
@@ -15,33 +21,35 @@ export default function Transactions() {
   const [editingId, setEditingId] = useState(null);
 
   const [formData, setFormData] = useState({
-  type: "income",
-  amount: "",
-  category: "",
-  date: new Date().toISOString().slice(0, 10),
-  description: "",
-  status: "Pending",
+    type: "income",
+    amount: "",
+    category: "",
+    date: new Date().toISOString().slice(0, 10),
+    description: "",
+    status: "Pending",
   });
+
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
   const [uploading, setUploading] = useState(false);
 
   const fileInputRef = useRef(null);
 
+  // Load demo data
   const handleLoadDemoData = async () => {
-  try {
-    const result = await loadDemoData();
+    try {
+      const result = await loadDemoData();
 
-    setMessage(result.message);
-    setMessageType("success");
+      setMessage(result.message);
+      setMessageType("success");
 
-    await loadBackendTransactions();
+      await loadBackendTransactions();
 
-  } catch (error) {
-    setMessage(error.message || "Failed to load demo data.");
-    setMessageType("error");
-  }
-};
+    } catch (error) {
+      setMessage(error.message || "Failed to load demo data.");
+      setMessageType("error");
+    }
+  };
 
   // Load transactions from backend
   async function loadBackendTransactions() {
@@ -57,6 +65,7 @@ export default function Transactions() {
       setTransactions(
         Array.isArray(data) ? data : data.transactions || []
       );
+
     } catch (error) {
       showPageMessage(
         "Backend se transactions load nahi ho paye.",
@@ -85,6 +94,7 @@ export default function Transactions() {
     setMessage(text);
   }
 
+  // Edit transaction
   function handleEdit(tx) {
     setEditingId(tx.id);
 
@@ -100,11 +110,27 @@ export default function Transactions() {
     setShowForm(true);
   }
 
+  // Handle form input changes
   function handleChange(e) {
     setFormData({
       ...formData,
       [e.target.name]: e.target.value,
     });
+  }
+
+  // Reset form
+  function resetForm() {
+    setFormData({
+      type: "income",
+      amount: "",
+      category: "",
+      date: new Date().toISOString().slice(0, 10),
+      description: "",
+      status: "Pending",
+    });
+
+    setEditingId(null);
+    setShowForm(false);
   }
 
   // Upload CSV or Excel file
@@ -120,12 +146,13 @@ export default function Transactions() {
         "Please select a CSV or XLSX file.",
         "error"
       );
+
       e.target.value = "";
       return;
     }
 
-    const formData = new FormData();
-    formData.append("file", file);
+    const uploadFormData = new FormData();
+    uploadFormData.append("file", file);
 
     setUploading(true);
 
@@ -134,7 +161,7 @@ export default function Transactions() {
         `${API_URL}/transactions/upload`,
         {
           method: "POST",
-          body: formData,
+          body: uploadFormData,
         }
       );
 
@@ -158,13 +185,14 @@ export default function Transactions() {
         error.message || "File upload failed. Check backend.",
         "error"
       );
+
     } finally {
       setUploading(false);
       e.target.value = "";
     }
   }
 
-  // Add transaction to backend
+  // Add or update transaction
   async function handleSubmit(e) {
     e.preventDefault();
 
@@ -189,9 +217,11 @@ export default function Transactions() {
           : `${API_URL}/transactions`,
         {
           method: isEditing ? "PUT" : "POST",
+
           headers: {
             "Content-Type": "application/json",
           },
+
           body: JSON.stringify({
             ...formData,
             amount: Number(formData.amount),
@@ -201,23 +231,16 @@ export default function Transactions() {
 
       if (!response.ok) {
         const result = await response.json();
-        throw new Error(result.detail || "Transaction could not be saved.");
+
+        throw new Error(
+          result.detail || "Transaction could not be saved."
+        );
       }
 
       await response.json();
       await loadBackendTransactions();
 
-      setFormData({
-        type: "income",
-        amount: "",
-        category: "",
-        date: new Date().toISOString().slice(0, 10),
-        description: "",
-        status: "Pending",
-      });
-
-      setEditingId(null);
-      setShowForm(false);
+      resetForm();
 
       showPageMessage(
         isEditing
@@ -230,7 +253,7 @@ export default function Transactions() {
     }
   }
 
-  // Delete transaction from backend
+  // Delete transaction
   async function deleteTransaction(id) {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this transaction?"
@@ -253,6 +276,7 @@ export default function Transactions() {
       await loadBackendTransactions();
 
       showPageMessage("Transaction deleted successfully!");
+
     } catch (error) {
       showPageMessage(
         "Transaction delete nahi hua.",
@@ -296,6 +320,7 @@ export default function Transactions() {
         "Description",
         "Status"
       ],
+
       ...transactions.map(tx => [
         tx.id,
         tx.type,
@@ -351,7 +376,7 @@ export default function Transactions() {
               disabled={uploading}
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-bold text-ink disabled:opacity-50"
             >
-              <Upload size={14}/>
+              <Upload size={14} />
               {uploading ? "Uploading..." : "Upload File"}
             </button>
 
@@ -365,10 +390,12 @@ export default function Transactions() {
             </button>
 
             <button
+              type="button"
               onClick={() => setShowForm(!showForm)}
               className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[11px] font-bold text-white"
             >
-              <Plus size={14}/> Add transaction
+              <Plus size={14} />
+              Add transaction
             </button>
 
           </div>
@@ -389,6 +416,7 @@ export default function Transactions() {
 
       {showForm && (
         <section className="glass-card mb-5 rounded-2xl p-5">
+
           <h3 className="mb-4 font-bold text-ink">
             {editingId ? "Edit Transaction" : "Add New Transaction"}
           </h3>
@@ -397,6 +425,7 @@ export default function Transactions() {
             onSubmit={handleSubmit}
             className="grid gap-4 sm:grid-cols-2"
           >
+
             <select
               name="type"
               value={formData.type}
@@ -410,7 +439,7 @@ export default function Transactions() {
             <input
               type="number"
               name="amount"
-              placeholder="Amount (Γé╣)"
+              placeholder="Amount (₹)"
               min="0.01"
               step="0.01"
               value={formData.amount}
@@ -459,40 +488,34 @@ export default function Transactions() {
             </select>
 
             <div className="flex gap-3 sm:col-span-2">
+
               <button
                 type="submit"
                 className="rounded-xl bg-ink px-5 py-2.5 text-xs font-bold text-white"
               >
-               {editingId ? "Save Changes" : "Save Transaction"}
+                {editingId ? "Save Changes" : "Save Transaction"}
               </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  setShowForm(false);
-                  setEditingId(null);
-                  setFormData({
-                    type: "income",
-                    amount: "",
-                    category: "",
-                    date: new Date().toISOString().slice(0, 10),
-                    description: "",
-                    status: "Pending",
-                  });
-                }}
+                onClick={resetForm}
                 className="rounded-xl border px-5 py-2.5 text-xs font-bold"
               >
                 Cancel
               </button>
+
             </div>
           </form>
         </section>
       )}
 
       <section className="glass-card overflow-hidden rounded-2xl">
+
         <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+
           <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 py-2 text-slate-400">
-            <Search size={14}/>
+
+            <Search size={14} />
 
             <input
               value={search}
@@ -500,18 +523,23 @@ export default function Transactions() {
               placeholder="Search transactions..."
               className="w-40 bg-transparent text-xs outline-none sm:w-56"
             />
+
           </div>
 
           <button
             onClick={exportTransactions}
             className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 py-2 text-[10px] font-bold text-slate-500"
           >
-            <Download size={13}/> Export
+            <Download size={13} />
+            Export
           </button>
+
         </div>
 
         <div className="overflow-x-auto">
+
           <table className="w-full min-w-[700px] text-left">
+
             <thead className="bg-slate-50/70 text-[9px] uppercase tracking-wider text-slate-400">
               <tr>
                 {[
@@ -533,35 +561,19 @@ export default function Transactions() {
             </thead>
 
             <tbody>
+
               {displayTransactions.map(tx => (
                 <tr
                   key={tx.id}
                   className="border-t border-slate-100 text-[11px]"
                 >
-                 <td className="px-5 py-4">
-                    {!tx.isDemo && (
-                      <div className="flex items-center gap-3">
 
-                        <button
-                          onClick={() => handleEdit(tx)}
-                          className="text-blue-500 hover:text-blue-700"
-                          title="Edit transaction"
-                        >
-                          <Pencil size={15} />
-                        </button>
+                  <td className="px-5 py-4 font-bold text-ink">
+                    {tx.description || tx.category}
 
-                        <button
-                          onClick={() => deleteTransaction(tx.id)}
-                          className="text-red-500 hover:text-red-700"
-                          title="Delete transaction"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-
-                      </div>
-                    )}
-
-                    {tx.isDemo && "-"}
+                    <p className="mt-1 text-[9px] font-normal text-slate-400">
+                      {tx.id}
+                    </p>
                   </td>
 
                   <td className="px-5 py-4 text-slate-500">
@@ -573,29 +585,35 @@ export default function Transactions() {
                   </td>
 
                   <td className="px-5 py-4 font-bold text-ink">
-                    {tx.isDemo
-                      ? tx.amount
-                      : `${tx.type === "income" ? "+" : "-"}\u20B9${Number(tx.amount).toLocaleString("en-IN")}`
-                    }
+                    {`${tx.type === "income" ? "+" : "-"}₹${Number(tx.amount).toLocaleString("en-IN")}`}
                   </td>
 
                   <td className="px-5 py-4 text-slate-500">
-                    {tx.status || (tx.isDemo ? "Demo" : "Pending")}
+                    {tx.status || "Pending"}
                   </td>
 
                   <td className="px-5 py-4">
-                    {!tx.isDemo && (
+                    <div className="flex items-center gap-3">
+
+                      <button
+                        onClick={() => handleEdit(tx)}
+                        className="text-blue-500 hover:text-blue-700"
+                        title="Edit transaction"
+                      >
+                        <Pencil size={15} />
+                      </button>
+
                       <button
                         onClick={() => deleteTransaction(tx.id)}
                         className="text-red-500 hover:text-red-700"
                         title="Delete transaction"
                       >
-                        <Trash2 size={15}/>
+                        <Trash2 size={15} />
                       </button>
-                    )}
 
-                    {tx.isDemo && "-"}
+                    </div>
                   </td>
+
                 </tr>
               ))}
 
@@ -609,14 +627,21 @@ export default function Transactions() {
                   </td>
                 </tr>
               )}
+
             </tbody>
           </table>
+
         </div>
 
         <p className="p-4 text-[10px] text-slate-400">
           Your transactions are saved in the database.
         </p>
+
       </section>
     </>
   );
 }
+
+
+
+

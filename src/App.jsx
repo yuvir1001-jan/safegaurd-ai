@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Navbar from "./components/Navbar";
@@ -5,6 +6,7 @@ import Sidebar from "./components/Sidebar";
 import Dashboard from "./pages/Dashboard";
 import BusinessProfile from "./pages/BusinessProfile";
 import Transactions from "./pages/Transactions";
+import Payments from "./pages/Payments";
 import Forecast from "./pages/Forecast";
 import Simulator from "./pages/Simulator";
 import CreditAssessment from "./pages/CreditAssessment";
@@ -24,6 +26,7 @@ export default function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/business-profile" element={<BusinessProfile />} />
             <Route path="/transactions" element={<Transactions />} />
+            <Route path="/payments" element={<Payments />} />
             <Route path="/cash-flow-forecast" element={<Forecast />} />
             <Route path="/insights" element={<Insights />} />
             <Route path="/scenario-simulator" element={<Simulator />} />
