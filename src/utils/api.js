@@ -1,28 +1,32 @@
 const API_BASE_URL = "http://127.0.0.1:8000";
 
 
-async function apiRequest(endpoint) {
 
+async function apiRequest(endpoint, options = {}) {
     try {
-
         const response = await fetch(
-            `${API_BASE_URL}${endpoint}`
+            `${API_BASE_URL}${endpoint}`,
+            {
+                ...options,
+                headers: {
+                    "Content-Type": "application/json",
+                    ...options.headers
+                }
+            }
         );
 
         const data = await response.json();
 
         if (!response.ok) {
             throw new Error(
-                data.detail || "API request failed"
+                data.detail || data.message || "API request failed"
             );
         }
 
         return data;
 
     } catch (error) {
-
         console.error("API Error:", error.message);
-
         throw error;
     }
 }
@@ -85,4 +89,11 @@ export async function getFinancialInsights(
 
 export async function getMonthlyAnalysis() {
   return apiRequest("/api/cashflow/monthly-analysis");
+}
+
+// Load demo transactions
+export async function loadDemoData() {
+    return apiRequest("/transactions/demo-data", {
+        method: "POST"
+    });
 }

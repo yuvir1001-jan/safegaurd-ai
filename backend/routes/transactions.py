@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from backend.calculator import connect_database
+from backend.demo_data import load_demo_transactions
 
 router = APIRouter(prefix="/transactions", tags=["Transactions"])
 
@@ -92,5 +93,26 @@ def delete_transaction(transaction_id: str):
             raise HTTPException(404, "Transaction not found")
 
         return {"message": "Transaction deleted"}
+    finally:
+        connection.close()
+
+@router.post("/demo-data")
+def add_demo_data():
+    connection = connect_database()
+
+    try:
+        loaded = load_demo_transactions(connection)
+
+        if not loaded:
+            return {
+                "message": "Demo data already exists.",
+                "loaded": False
+            }
+
+        return {
+            "message": "Demo transactions loaded successfully!",
+            "loaded": True
+        }
+
     finally:
         connection.close()

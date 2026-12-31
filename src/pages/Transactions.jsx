@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from "react";
 import PageHeader from "../components/PageHeader";
 
-import { Download, Plus, Search, Trash2, Upload } from "lucide-react";
+import { Download, Plus, Search, Trash2, Upload, Database } from "lucide-react";
+import { loadDemoData } from "../utils/api";
 
 const API_URL = "http://127.0.0.1:8000";
 
@@ -17,14 +18,20 @@ export default function Transactions() {
 
   const fileInputRef = useRef(null);
 
-  const [formData, setFormData] = useState({
-    type: "income",
-    amount: "",
-    category: "",
-    date: new Date().toISOString().slice(0, 10),
-    description: "",
-    status: "Pending",
-  });
+  const handleLoadDemoData = async () => {
+  try {
+    const result = await loadDemoData();
+
+    setMessage(result.message);
+    setMessageType("success");
+
+    await loadBackendTransactions();
+
+  } catch (error) {
+    setMessage(error.message || "Failed to load demo data.");
+    setMessageType("error");
+  }
+};
 
   // Load transactions from backend
   async function loadBackendTransactions() {
@@ -310,6 +317,15 @@ export default function Transactions() {
             >
               <Upload size={14}/>
               {uploading ? "Uploading..." : "Upload File"}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLoadDemoData}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-bold text-ink"
+            >
+              <Database size={14} />
+              Load Demo Data
             </button>
 
             <button
