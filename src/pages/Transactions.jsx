@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import PageHeader from "../components/PageHeader";
 
-import { Download, Plus, Search, Trash2, Upload, Database } from "lucide-react";
+import { Download, Plus, Search, Trash2, Upload, Database, Pencil } from "lucide-react";
 import { loadDemoData } from "../utils/api";
 
 const API_URL = "http://127.0.0.1:8000";
@@ -12,6 +12,16 @@ export default function Transactions() {
   const [transactions, setTransactions] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [search, setSearch] = useState("");
+  const [editingId, setEditingId] = useState(null);
+
+  const [formData, setFormData] = useState({
+  type: "income",
+  amount: "",
+  category: "",
+  date: new Date().toISOString().slice(0, 10),
+  description: "",
+  status: "Pending",
+  });
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
   const [uploading, setUploading] = useState(false);
@@ -73,6 +83,21 @@ export default function Transactions() {
   function showPageMessage(text, type = "success") {
     setMessageType(type);
     setMessage(text);
+  }
+
+  function handleEdit(tx) {
+    setEditingId(tx.id);
+
+    setFormData({
+      type: tx.type,
+      amount: tx.amount,
+      category: tx.category,
+      date: tx.date,
+      description: tx.description || "",
+      status: tx.status || "Pending",
+    });
+
+    setShowForm(true);
   }
 
   function handleChange(e) {
@@ -155,20 +180,28 @@ export default function Transactions() {
       return;
     }
 
+    const isEditing = editingId !== null;
+
     try {
-      const response = await fetch(`${API_URL}/transactions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          ...formData,
-          amount: Number(formData.amount),
-        }),
-      });
+      const response = await fetch(
+        isEditing
+          ? `${API_URL}/transactions/${encodeURIComponent(editingId)}`
+          : `${API_URL}/transactions`,
+        {
+          method: isEditing ? "PUT" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            ...formData,
+            amount: Number(formData.amount),
+          }),
+        }
+      );
 
       if (!response.ok) {
-        throw new Error("Transaction could not be saved.");
+        const result = await response.json();
+        throw new Error(result.detail || "Transaction could not be saved.");
       }
 
       await response.json();
@@ -183,14 +216,17 @@ export default function Transactions() {
         status: "Pending",
       });
 
+      setEditingId(null);
       setShowForm(false);
 
-      showPageMessage("Transaction saved successfully!");
-    } catch (error) {
       showPageMessage(
-        "Transaction save nahi hua. Backend check karo.",
-        "error"
+        isEditing
+          ? "Transaction updated successfully!"
+          : "Transaction saved successfully!"
       );
+
+    } catch (error) {
+      showPageMessage(error.message, "error");
     }
   }
 
@@ -354,7 +390,7 @@ export default function Transactions() {
       {showForm && (
         <section className="glass-card mb-5 rounded-2xl p-5">
           <h3 className="mb-4 font-bold text-ink">
-            Add New Transaction
+            {editingId ? "Edit Transaction" : "Add New Transaction"}
           </h3>
 
           <form
@@ -427,12 +463,23 @@ export default function Transactions() {
                 type="submit"
                 className="rounded-xl bg-ink px-5 py-2.5 text-xs font-bold text-white"
               >
-                Save Transaction
+               {editingId ? "Save Changes" : "Save Transaction"}
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowForm(false)}
+                onClick={() => {
+                  setShowForm(false);
+                  setEditingId(null);
+                  setFormData({
+                    type: "income",
+                    amount: "",
+                    category: "",
+                    date: new Date().toISOString().slice(0, 10),
+                    description: "",
+                    status: "Pending",
+                  });
+                }}
                 className="rounded-xl border px-5 py-2.5 text-xs font-bold"
               >
                 Cancel
@@ -491,12 +538,30 @@ export default function Transactions() {
                   key={tx.id}
                   className="border-t border-slate-100 text-[11px]"
                 >
-                  <td className="px-5 py-4 font-bold text-ink">
-                    {tx.name || tx.description || tx.category}
+                 <td className="px-5 py-4">
+                    {!tx.isDemo && (
+                      <div className="flex items-center gap-3">
 
-                    <p className="mt-1 text-[9px] font-normal text-slate-400">
-                      {tx.id}
-                    </p>
+                        <button
+                          onClick={() => handleEdit(tx)}
+                          className="text-blue-500 hover:text-blue-700"
+                          title="Edit transaction"
+                        >
+                          <Pencil size={15} />
+                        </button>
+
+                        <button
+                          onClick={() => deleteTransaction(tx.id)}
+                          className="text-red-500 hover:text-red-700"
+                          title="Delete transaction"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+
+                      </div>
+                    )}
+
+                    {tx.isDemo && "-"}
                   </td>
 
                   <td className="px-5 py-4 text-slate-500">

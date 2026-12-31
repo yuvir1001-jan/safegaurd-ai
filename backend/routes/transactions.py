@@ -96,6 +96,61 @@ def delete_transaction(transaction_id: str):
     finally:
         connection.close()
 
+@router.put("/{transaction_id}")
+def update_transaction(transaction_id: str, transaction: Transaction):
+
+    if not transaction_id.startswith("CG-"):
+        raise HTTPException(400, "Invalid transaction ID")
+
+    try:
+        database_id = int(transaction_id[3:]) - 1049
+    except ValueError:
+        raise HTTPException(400, "Invalid transaction ID")
+
+    if transaction.type not in ["income", "expense"]:
+        raise HTTPException(400, "Invalid transaction type")
+
+    if transaction.status not in ["Pending", "Received", "Paid"]:
+        raise HTTPException(400, "Invalid transaction status")
+
+    connection = connect_database()
+
+    try:
+        cursor = connection.execute(
+            """
+            UPDATE transactions
+            SET date = ?,
+                category = ?,
+                type = ?,
+                amount = ?,
+                description = ?,
+                status = ?
+            WHERE id = ?
+            """,
+            (
+                transaction.date,
+                transaction.category,
+                transaction.type,
+                transaction.amount,
+                transaction.description,
+                transaction.status,
+                database_id
+            )
+        )
+
+        connection.commit()
+
+        if cursor.rowcount == 0:
+            raise HTTPException(404, "Transaction not found")
+
+        return {
+            "message": "Transaction updated successfully",
+            "id": transaction_id
+        }
+
+    finally:
+        connection.close()
+
 @router.post("/demo-data")
 def add_demo_data():
     connection = connect_database()
