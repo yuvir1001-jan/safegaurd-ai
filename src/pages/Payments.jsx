@@ -1,4 +1,5 @@
 
+
 import { useState, useEffect } from "react";
 import PageHeader from "../components/PageHeader";
 import { Plus, Search, Trash2 } from "lucide-react";
@@ -11,16 +12,7 @@ export default function Payments() {
   const [showForm, setShowForm] = useState(false);
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
-   
-  useEffect(() => {
-  if (message) {
-    const timer = setTimeout(() => {
-      setMessage("");
-    }, 3000);
-
-    return () => clearTimeout(timer);
-  }
-}, [message]);
+  const [loading, setLoading] = useState(false);
 
   const [form, setForm] = useState({
     name: "",
@@ -30,11 +22,53 @@ export default function Payments() {
     description: "",
   });
 
-  function handleChange(e) {
-    setForm({ ...form, [e.target.name]: e.target.value });
+  // Automatically remove success/error message
+  useEffect(() => {
+    if (!message) return;
+
+    const timer = setTimeout(() => {
+      setMessage("");
+    }, 3000);
+
+    return () => clearTimeout(timer);
+  }, [message]);
+
+  // Fetch payments from backend
+  async function fetchPayments() {
+    setLoading(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/payments?payment_type=${activeTab}`
+      );
+
+      if (!response.ok) {
+        throw new Error("Unable to fetch payments");
+      }
+
+      const data = await response.json();
+      setPayments(data);
+    } catch (error) {
+      setMessage("Could not load payments. Check backend server.");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  function handleSubmit(e) {
+  // Load payments when page opens or tab changes
+  useEffect(() => {
+    fetchPayments();
+  }, [activeTab]);
+
+  function handleChange(e) {
+    setForm({
+      ...form,
+      [e.target.name]: e.target.value,
+    });
+  }
+
+  // Add payment to backend
+  async function handleSubmit(e) {
     e.preventDefault();
 
     if (!form.name || !form.amount || !form.dueDate) {
@@ -42,51 +76,92 @@ export default function Payments() {
       return;
     }
 
-    const newPayment = {
-      id: Date.now(),
-      type: activeTab,
-      name: form.name,
-      invoice: form.invoice,
-      amount: Number(form.amount),
-      dueDate: form.dueDate,
-      description: form.description,
-      status: "Pending",
-    };
+    try {
+      const response = await fetch(`${API_URL}/payments`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          type: activeTab,
+          name: form.name,
+          invoice: form.invoice,
+          amount: Number(form.amount),
+          due_date: form.dueDate,
+          description: form.description,
+        }),
+      });
 
-    const updated = [...payments, newPayment];
-    setPayments(updated);
-    setForm({
-      name: "",
-      invoice: "",
-      amount: "",
-      dueDate: "",
-      description: "",
-    });
-    setShowForm(false);
-    setMessage("Payment added successfully!");
+      if (!response.ok) {
+        throw new Error("Payment could not be saved");
+      }
+
+      await response.json();
+
+      setForm({
+        name: "",
+        invoice: "",
+        amount: "",
+        dueDate: "",
+        description: "",
+      });
+
+      setShowForm(false);
+      setMessage("Payment added successfully!");
+
+      fetchPayments();
+    } catch (error) {
+      setMessage("Error saving payment. Please try again.");
+    }
   }
-function deletePayment(id) {
-  setPayments((prev) =>
-    prev.filter((payment) => payment.id !== id)
-  );
 
-  setMessage("Payment deleted successfully!");
-}
+  // Delete payment from backend
+  async function deletePayment(id) {
+    try {
+      const response = await fetch(`${API_URL}/payments/${id}`, {
+        method: "DELETE",
+      });
 
-  function updateStatus(id, status) {
-    setPayments(
-      payments.map((payment) =>
-        payment.id === id ? { ...payment, status } : payment
-      )
-    );
+      if (!response.ok) {
+        throw new Error("Delete failed");
+      }
+
+      setMessage("Payment deleted successfully!");
+      fetchPayments();
+    } catch (error) {
+      setMessage("Unable to delete payment.");
+    }
   }
 
-  const filteredPayments = payments.filter(
-    (payment) =>
-      payment.type === activeTab &&
-      `${payment.name} ${payment.invoice}`
-        .toLowerCase()
-        .includes(search.toLowerCase())
+  // Update payment status in backend
+  async function updateStatus(id, status) {
+    try {
+      const response = await fetch(
+        `${API_URL}/payments/${id}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ status }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Status update failed");
+      }
+
+      setMessage("Payment status updated successfully!");
+      fetchPayments();
+    } catch (error) {
+      setMessage("Unable to update payment status.");
+    }
+  }
+
+  const filteredPayments = payments.filter((payment) =>
+    `${payment.name} ${payment.invoice}`
+      .toLowerCase()
+      .includes(search.toLowerCase())
   );
 
   const totalPending = filteredPayments
@@ -112,6 +187,7 @@ function deletePayment(id) {
         }
       />
 
+      {/* Customer and Supplier tabs */}
       <div className="flex flex-wrap gap-3">
         <button
           onClick={() => {
@@ -142,23 +218,27 @@ function deletePayment(id) {
         </button>
       </div>
 
+      {/* Total pending amount */}
       <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
         <p className="text-sm text-slate-500">
           {activeTab === "customer"
             ? "Total pending customer payments"
             : "Total pending supplier payments"}
         </p>
+
         <h2 className="mt-2 text-2xl font-bold text-ink">
           ₹{totalPending.toLocaleString("en-IN")}
         </h2>
       </div>
 
+      {/* Message */}
       {message && (
         <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-700">
           {message}
         </p>
       )}
 
+      {/* Add payment form */}
       {showForm && (
         <form
           onSubmit={handleSubmit}
@@ -176,7 +256,9 @@ function deletePayment(id) {
               value={form.name}
               onChange={handleChange}
               placeholder={
-                activeTab === "customer" ? "Customer name *" : "Supplier name *"
+                activeTab === "customer"
+                  ? "Customer name *"
+                  : "Supplier name *"
               }
               className="rounded-xl border border-slate-200 p-3 text-sm"
               required
@@ -239,8 +321,10 @@ function deletePayment(id) {
         </form>
       )}
 
+      {/* Search */}
       <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
         <Search size={18} className="text-slate-400" />
+
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -249,6 +333,7 @@ function deletePayment(id) {
         />
       </div>
 
+      {/* Payments table */}
       <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-sm">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-500">
@@ -263,46 +348,65 @@ function deletePayment(id) {
           </thead>
 
           <tbody>
-            {filteredPayments.map((payment) => (
-              <tr key={payment.id} className="border-t border-slate-100">
-                <td className="p-4 font-semibold">{payment.name}</td>
-                <td className="p-4">{payment.invoice || "-"}</td>
-                <td className="p-4">
-                  ₹{payment.amount.toLocaleString("en-IN")}
-                </td>
-                <td className="p-4">{payment.dueDate}</td>
-                <td className="p-4">
-                  <select
-                    value={payment.status}
-                    onChange={(e) =>
-                      updateStatus(payment.id, e.target.value)
-                    }
-                    className="rounded-lg border border-slate-200 p-2"
-                  >
-                    <option value="Pending">Pending</option>
-                    <option value={activeTab === "customer" ? "Received" : "Paid"}>
-                      {activeTab === "customer" ? "Received" : "Paid"}
-                    </option>
-                  </select>
-                </td>
-                <td className="p-4">
-                  <button
-                    onClick={() => deletePayment(payment.id)}
-                    className="text-red-500"
-                    aria-label="Delete payment"
-                  >
-                    <Trash2 size={17} />
-                  </button>
-                </td>
-              </tr>
-            ))}
-
-            {filteredPayments.length === 0 && (
+            {loading ? (
               <tr>
                 <td colSpan="6" className="p-8 text-center text-slate-400">
-                  No payments found.
+                  Loading payments...
                 </td>
               </tr>
+            ) : (
+              <>
+                {filteredPayments.map((payment) => (
+                  <tr key={payment.id} className="border-t border-slate-100">
+                    <td className="p-4 font-semibold">{payment.name}</td>
+
+                    <td className="p-4">{payment.invoice || "-"}</td>
+
+                    <td className="p-4">
+                      ₹{Number(payment.amount).toLocaleString("en-IN")}
+                    </td>
+
+                    <td className="p-4">{payment.dueDate}</td>
+
+                    <td className="p-4">
+                      <select
+                        value={payment.status}
+                        onChange={(e) =>
+                          updateStatus(payment.id, e.target.value)
+                        }
+                        className="rounded-lg border border-slate-200 p-2"
+                      >
+                        <option value="Pending">Pending</option>
+                        <option
+                          value={
+                            activeTab === "customer" ? "Received" : "Paid"
+                          }
+                        >
+                          {activeTab === "customer" ? "Received" : "Paid"}
+                        </option>
+                      </select>
+                    </td>
+
+                    <td className="p-4">
+                      <button
+                        onClick={() => deletePayment(payment.id)}
+                        className="text-red-500"
+                        aria-label="Delete payment"
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+
+                {filteredPayments.length === 0 && (
+                  <tr>
+                    <td colSpan="6" className="p-8 text-center text-slate-400">
+                      No payments found.
+                    </td>
+                  </tr>
+                )}
+              </>
             )}
           </tbody>
         </table>
