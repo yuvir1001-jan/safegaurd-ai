@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 import {
   Activity, BarChart3, Building2, CreditCard, LayoutDashboard,
-  Settings, SlidersHorizontal, WalletCards, X, ShieldCheck, ArrowLeftRight,
+  Settings, SlidersHorizontal, WalletCards, X, ShieldCheck, Sparkles, ArrowLeftRight
 } from "lucide-react";
 
 const navigation = [
@@ -10,6 +10,7 @@ const navigation = [
   { label: "Transactions", to: "/transactions", icon: WalletCards },
   { label: "Payments", to: "/payments", icon: ArrowLeftRight },
   { label: "Cash Flow Forecast", to: "/cash-flow-forecast", icon: BarChart3 },
+  { label: "Financial Insights", to: "/insights", icon: Sparkles },
   { label: "Scenario Simulator", to: "/scenario-simulator", icon: SlidersHorizontal },
   { label: "Credit Assessment", to: "/credit-assessment", icon: CreditCard },
 ];

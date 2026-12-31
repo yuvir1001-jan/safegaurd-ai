@@ -11,6 +11,7 @@ import Forecast from "./pages/Forecast";
 import Simulator from "./pages/Simulator";
 import CreditAssessment from "./pages/CreditAssessment";
 import Settings from "./pages/Settings";
+import Insights from "./pages/Insights";
 
 export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -27,6 +28,7 @@ export default function App() {
             <Route path="/transactions" element={<Transactions />} />
             <Route path="/payments" element={<Payments />} />
             <Route path="/cash-flow-forecast" element={<Forecast />} />
+            <Route path="/insights" element={<Insights />} />
             <Route path="/scenario-simulator" element={<Simulator />} />
             <Route path="/credit-assessment" element={<CreditAssessment />} />
             <Route path="/settings" element={<Settings />} />

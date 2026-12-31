@@ -16,11 +16,29 @@ def create_transactions_table(connection):
     date TEXT NOT NULL,
     category TEXT NOT NULL,
     type TEXT NOT NULL,
-    amount REAL NOT NULL
+    amount REAL NOT NULL,
+    description TEXT DEFAULT '',
+    status TEXT DEFAULT 'Pending'
     )"""
 
     connection.execute(query)
-    connection.commit()  #commit() saves the data permanently
+    columns = [
+        row[1]
+        for row in connection.execute(
+            "PRAGMA table_info(transactions)"
+        ).fetchall()
+    ]
+
+    if "description" not in columns:
+        connection.execute(
+            "ALTER TABLE transactions ADD COLUMN description TEXT DEFAULT ''"
+        )
+
+    if "status" not in columns:
+        connection.execute(
+            "ALTER TABLE transactions ADD COLUMN status TEXT DEFAULT 'Pending'"
+        )
+        connection.commit()  #commit() saves the data permanently
 
 
 def insert_transaction(connection, transaction):
@@ -188,6 +206,46 @@ def filter_transactions(df):
 
     return income_df, expense_df
 
+def detect_unusual_spending(expense_df):
+
+    unusual_transactions = []
+
+    expense_df = expense_df.sort_values("date").reset_index(drop=True)
+    expense_df["category"] = (
+    expense_df["category"].astype(str).str.strip().str.lower()
+    )
+    for index, transaction in expense_df.iterrows():
+
+        category = transaction["category"]
+        amount = transaction["amount"]
+
+        # Get previous expenses from the same category
+        previous_expenses = expense_df.iloc[:index]
+
+        previous_expenses = previous_expenses[
+            previous_expenses["category"] == category
+        ]["amount"]
+
+        # Need at least 3 previous transactions
+        if len(previous_expenses) < 3:
+            continue
+
+        # Calculate historical median
+        historical_median = previous_expenses.median()
+
+        # Check whether current expense is unusually high
+        if amount > 1.5 * historical_median:
+
+            unusual_transactions.append({
+                "date": transaction["date"],
+                "category": category,
+                "amount": amount,
+                "historical_median": historical_median,
+                "message": "Unusually high spending detected"
+            })
+
+    return unusual_transactions
+
 def calculate_pandas_totals(income_df, expense_df):
     total_income = income_df["amount"].sum()
     total_expenses = expense_df["amount"].sum()
@@ -280,7 +338,6 @@ def get_opening_balance():
     opening_cash = float(input("Enter opening cash balance: "))
     return opening_cash
 
-
 def calculate_running_balance(df, opening_cash):
 
     daily_summary = df.pivot_table(
@@ -296,6 +353,18 @@ def calculate_running_balance(df, opening_cash):
 
     if "expense" not in daily_summary.columns:
         daily_summary["expense"] = 0
+
+    # Include every calendar date
+    all_dates = pd.date_range(
+        start=daily_summary.index.min(),
+        end=daily_summary.index.max(),
+        freq="D"
+    )
+
+    daily_summary = daily_summary.reindex(
+        all_dates,
+        fill_value=0
+    )
 
     daily_summary["net_cash_flow"] = (
         daily_summary["income"] - daily_summary["expense"]
@@ -406,7 +475,6 @@ def calculate_average_daily_values(df):
     average_expenses = daily_history["expense"].mean()
 
     return daily_history, average_income, average_expenses
-
 
 
 
