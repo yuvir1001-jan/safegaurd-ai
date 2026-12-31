@@ -206,6 +206,46 @@ def filter_transactions(df):
 
     return income_df, expense_df
 
+def detect_unusual_spending(expense_df):
+
+    unusual_transactions = []
+
+    expense_df = expense_df.sort_values("date").reset_index(drop=True)
+    expense_df["category"] = (
+    expense_df["category"].astype(str).str.strip().str.lower()
+    )
+    for index, transaction in expense_df.iterrows():
+
+        category = transaction["category"]
+        amount = transaction["amount"]
+
+        # Get previous expenses from the same category
+        previous_expenses = expense_df.iloc[:index]
+
+        previous_expenses = previous_expenses[
+            previous_expenses["category"] == category
+        ]["amount"]
+
+        # Need at least 3 previous transactions
+        if len(previous_expenses) < 3:
+            continue
+
+        # Calculate historical median
+        historical_median = previous_expenses.median()
+
+        # Check whether current expense is unusually high
+        if amount > 1.5 * historical_median:
+
+            unusual_transactions.append({
+                "date": transaction["date"],
+                "category": category,
+                "amount": amount,
+                "historical_median": historical_median,
+                "message": "Unusually high spending detected"
+            })
+
+    return unusual_transactions
+
 def calculate_pandas_totals(income_df, expense_df):
     total_income = income_df["amount"].sum()
     total_expenses = expense_df["amount"].sum()

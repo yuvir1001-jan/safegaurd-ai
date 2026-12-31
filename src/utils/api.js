@@ -97,3 +97,15 @@ export async function loadDemoData() {
         method: "POST"
     });
 }
+
+export async function getUnusualSpending() {
+    const response = await fetch(
+        "http://127.0.0.1:8000/api/cashflow/unusual-spending"
+    );
+
+    if (!response.ok) {
+        throw new Error("Failed to fetch unusual spending alerts");
+    }
+
+    return await response.json();
+}

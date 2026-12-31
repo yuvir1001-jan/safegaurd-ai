@@ -5,7 +5,13 @@ import ChartCard from "../components/ChartCard";
 import { cashFlowBars, dashboardStats, recentTransactions } from "../data/mockData";
 
 import { useEffect, useState } from "react";
-import { getTransactions, getCashFlowSummary, getMonthlyAnalysis, getCashFlowForecast  } from "../utils/api";
+import {
+  getTransactions,
+  getCashFlowSummary,
+  getMonthlyAnalysis,
+  getCashFlowForecast,
+  getUnusualSpending
+} from "../utils/api";
 
 export default function Dashboard() {
 
@@ -17,6 +23,8 @@ export default function Dashboard() {
   const [monthlyData, setMonthlyData] = useState([]);
   const [forecast, setForecast] = useState(null);
   const [forecastLoading, setForecastLoading] = useState(true);
+  const [unusualSpending, setUnusualSpending] = useState([]);
+const [unusualSpendingLoading, setUnusualSpendingLoading] = useState(true);
 
   const liveDashboardStats = [
   {
@@ -64,12 +72,15 @@ export default function Dashboard() {
             setMonthlyData(monthlyResponse.monthly_data);
             const forecastResponse = await getCashFlowForecast(10000, 0);
             setForecast(forecastResponse);
+            const unusualResponse = await getUnusualSpending();
+            setUnusualSpending(unusualResponse.unusual_transactions);
         } catch (err) {
             setError(err.message);
         } finally {
             setLoading(false);
             setSummaryLoading(false);
             setForecastLoading(false);
+            setUnusualSpendingLoading(false);
         }
     }
 
@@ -102,6 +113,88 @@ export default function Dashboard() {
             <div><div className="mb-1.5 flex justify-between text-[11px]"><span className="font-semibold text-slate-500">Expense coverage</span><b className="text-ink">64%</b></div><div className="h-2 rounded-full bg-slate-100"><div className="h-2 w-[64%] rounded-full bg-[#e9a184]" /></div></div>
           </div>
           <div className="mt-auto flex items-start gap-2 border-t border-slate-100 pt-4 mt-5"><Sparkles size={15} className="mt-0.5 shrink-0 text-accent" /><p className="text-[10px] leading-4 text-slate-500">AI-generated insights will be connected in a later stage. This panel currently uses placeholder content.</p></div>
+        </div>
+      </section>
+
+      <section className="glass-card mb-6 overflow-hidden rounded-2xl">
+
+        <div className="flex items-center justify-between px-5 py-5 sm:px-6">
+          <div>
+            <h2 className="font-['Manrope'] text-sm font-extrabold">
+              Unusual Spending Alerts
+            </h2>
+            <p className="mt-1 text-[10px] text-slate-400">
+              Expenses that are significantly higher than historical spending
+            </p>
+          </div>
+
+          <span className="rounded-full bg-orange-50 px-3 py-1 text-[10px] font-bold text-orange-700">
+            {unusualSpending.length} Alerts
+          </span>
+        </div>
+
+        <div className="px-5 pb-5 sm:px-6">
+
+          {unusualSpendingLoading ? (
+            <p className="py-5 text-center text-sm text-slate-400">
+              Checking unusual expenses...
+            </p>
+          ) : unusualSpending.length === 0 ? (
+            <div className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-700">
+              <div className="flex items-center gap-2 font-bold">
+                <CheckCircle2 size={18} />
+                No unusual spending detected!
+              </div>
+              <p className="mt-1 text-xs">
+                Your recorded expenses are within their historical spending patterns.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+
+              {unusualSpending.map((item, index) => (
+                <div
+                  key={`${item.date}-${item.category}-${index}`}
+                  className="flex flex-col gap-3 rounded-xl border border-orange-100 bg-orange-50/50 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+
+                  <div className="flex items-start gap-3">
+                    <div className="rounded-xl bg-orange-100 p-2 text-orange-600">
+                      <CircleAlert size={20} />
+                    </div>
+
+                    <div>
+                      <p className="text-sm font-extrabold text-ink">
+                        {item.category}
+                      </p>
+
+                      <p className="mt-1 text-[10px] text-slate-500">
+                        {item.message}
+                      </p>
+
+                      <p className="mt-1 text-[10px] text-slate-400">
+                        Date: {item.date}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="sm:text-right">
+                    <p className="text-lg font-extrabold text-orange-700">
+                      ₹{Number(item.amount).toLocaleString("en-IN")}
+                    </p>
+
+                    <p className="text-[10px] text-slate-500">
+                      Historical median: ₹
+                      {Number(item.historical_median).toLocaleString("en-IN")}
+                    </p>
+                  </div>
+
+                </div>
+              ))}
+
+            </div>
+          )}
+
         </div>
       </section>
 

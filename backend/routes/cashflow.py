@@ -13,7 +13,8 @@ from backend.calculator import (
     analyse_financial_trends,
     analyse_cash_flow_health,
     identify_financial_risks,
-    generate_financial_insights
+    generate_financial_insights,
+    detect_unusual_spending
 )
 from backend.models.cashflow_models import (
     CashFlowRequest,
@@ -276,6 +277,34 @@ def get_financial_insights(
             "health": health_report,
             "risks": risks,
             "insights": insights
+        }
+
+    finally:
+        connection.close()
+
+@router.get("/unusual-spending")
+def get_unusual_spending():
+
+    connection = connect_database()
+
+    try:
+        df = get_transactions_for_calculation(connection)
+
+        if df.empty:
+            return {
+                "total_alerts": 0,
+                "unusual_transactions": []
+            }
+
+        # Separate expenses from income
+        income_df, expense_df = filter_transactions(df)
+
+        # Detect unusual expenses
+        unusual_transactions = detect_unusual_spending(expense_df)
+
+        return {
+            "total_alerts": len(unusual_transactions),
+            "unusual_transactions": unusual_transactions
         }
 
     finally:
