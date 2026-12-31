@@ -338,7 +338,6 @@ def get_opening_balance():
     opening_cash = float(input("Enter opening cash balance: "))
     return opening_cash
 
-
 def calculate_running_balance(df, opening_cash):
 
     daily_summary = df.pivot_table(
@@ -354,6 +353,18 @@ def calculate_running_balance(df, opening_cash):
 
     if "expense" not in daily_summary.columns:
         daily_summary["expense"] = 0
+
+    # Include every calendar date
+    all_dates = pd.date_range(
+        start=daily_summary.index.min(),
+        end=daily_summary.index.max(),
+        freq="D"
+    )
+
+    daily_summary = daily_summary.reindex(
+        all_dates,
+        fill_value=0
+    )
 
     daily_summary["net_cash_flow"] = (
         daily_summary["income"] - daily_summary["expense"]
@@ -464,7 +475,6 @@ def calculate_average_daily_values(df):
     average_expenses = daily_history["expense"].mean()
 
     return daily_history, average_income, average_expenses
-
 
 
 
