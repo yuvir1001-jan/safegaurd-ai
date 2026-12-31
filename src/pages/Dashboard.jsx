@@ -4,18 +4,93 @@ import StatCard from "../components/StatCard";
 import ChartCard from "../components/ChartCard";
 import { cashFlowBars, dashboardStats, recentTransactions } from "../data/mockData";
 
+import { useEffect, useState } from "react";
+import { getTransactions, getCashFlowSummary, getMonthlyAnalysis, getCashFlowForecast  } from "../utils/api";
+
 export default function Dashboard() {
+
+  const [transactions, setTransactions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [summary, setSummary] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [monthlyData, setMonthlyData] = useState([]);
+  const [forecast, setForecast] = useState(null);
+  const [forecastLoading, setForecastLoading] = useState(true);
+
+  const liveDashboardStats = [
+  {
+    title: "Current Cash Balance",
+    value: `₹${Number(summary?.current_balance ?? 10000).toLocaleString("en-IN")}`,
+    change: "Live data",
+    helper: "including opening balance",
+    tone: "positive",
+    icon: "wallet",
+  },
+  {
+    title: "Total Income",
+    value: `₹${Number(summary?.total_income ?? 0).toLocaleString("en-IN")}`,
+    change: "Live data",
+    helper: "total recorded income",
+    tone: "positive",
+    icon: "trending-up",
+  },
+  {
+    title: "Total Expenses",
+    value: `₹${Number(summary?.total_expenses ?? 0).toLocaleString("en-IN")}`,
+    change: "Live data",
+    helper: "total recorded expenses",
+    tone: "neutral",
+    icon: "receipt",
+  },
+  {
+    title: "Total Transactions",
+    value: String(summary?.total_transactions ?? 0),
+    change: "Live data",
+    helper: "records in database",
+    tone: "warning",
+    icon: "clock",
+  },
+];
+
+  useEffect(() => {
+    async function fetchTransactions() {
+        try {
+            const data = await getTransactions();
+            setTransactions(data.transactions);
+            const summaryData = await getCashFlowSummary(10000);
+            setSummary(summaryData);
+            const monthlyResponse = await getMonthlyAnalysis();
+            setMonthlyData(monthlyResponse.monthly_data);
+            const forecastResponse = await getCashFlowForecast(10000, 0);
+            setForecast(forecastResponse);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+            setSummaryLoading(false);
+            setForecastLoading(false);
+        }
+    }
+
+    fetchTransactions();
+}, []);
+
   return (
     <>
       <PageHeader title="Good morning, Aarav 👋" description="Here’s what’s happening with your business cash flow today."
         action={<button className="inline-flex items-center gap-2 rounded-xl border border-white bg-white/75 px-3 py-2.5 text-[11px] font-semibold text-slate-600 shadow-sm"><CalendarDays size={14} /> Last 6 months</button>} />
 
       <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {dashboardStats.map((stat) => <StatCard key={stat.title} {...stat} />)}
+        {liveDashboardStats.map((stat) => <StatCard key={stat.title} {...stat} />)}
       </section>
 
       <section className="mb-6 grid grid-cols-1 gap-4 xl:grid-cols-[1.65fr_1fr]">
-        <ChartCard title="Cash flow overview" subtitle="Income and expenses · July – December 2026" data={cashFlowBars} />
+        <ChartCard title="Cash flow overview" subtitle="Income and expenses · July – December 2026" data={monthlyData.map((item) => ({
+          month: item.month,
+          income: item.income,
+          expense: item.expense
+        }))} />
         <div className="glass-card flex flex-col rounded-2xl p-5 sm:p-6">
           <div className="flex items-center justify-between"><h2 className="font-['Manrope'] text-sm font-extrabold">Cash flow status</h2><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-bold text-emerald-700">DEMO STATUS</span></div>
           <div className="my-5 flex items-center gap-4 rounded-2xl bg-gradient-to-br from-[#e6f2ec] to-[#f1f5f8] p-4">
@@ -38,7 +113,65 @@ export default function Dashboard() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[600px] text-left">
             <thead><tr className="border-y border-slate-100 bg-slate-50/60 text-[9px] uppercase tracking-wider text-slate-400"><th className="px-6 py-3 font-bold">Transaction</th><th className="px-4 py-3 font-bold">Category</th><th className="px-4 py-3 font-bold">Date</th><th className="px-4 py-3 font-bold">Amount</th><th className="px-6 py-3 font-bold">Status</th></tr></thead>
-            <tbody>{recentTransactions.slice(0, 4).map((tx) => <tr key={tx.id} className="border-b border-slate-100/80 last:border-0 text-[11px]"><td className="px-6 py-4"><p className="font-bold text-ink">{tx.name}</p><p className="mt-0.5 text-[9px] text-slate-400">{tx.id}</p></td><td className="px-4 py-4 text-slate-500">{tx.category}</td><td className="px-4 py-4 text-slate-500">{tx.date}</td><td className={`px-4 py-4 font-bold ${tx.amount.startsWith("+") ? "text-emerald-700" : "text-ink"}`}>{tx.amount}</td><td className="px-6 py-4"><span className={`rounded-full px-2.5 py-1 text-[9px] font-bold ${tx.status === "Received" ? "bg-emerald-50 text-emerald-700" : tx.status === "Pending" ? "bg-orange-50 text-orange-700" : "bg-slate-100 text-slate-500"}`}>{tx.status}</span></td></tr>)}</tbody>
+            {/* <tbody>{recentTransactions.slice(0, 4).map((tx) => <tr key={tx.id} className="border-b border-slate-100/80 last:border-0 text-[11px]"><td className="px-6 py-4"><p className="font-bold text-ink">{tx.name}</p><p className="mt-0.5 text-[9px] text-slate-400">{tx.id}</p></td><td className="px-4 py-4 text-slate-500">{tx.category}</td><td className="px-4 py-4 text-slate-500">{tx.date}</td><td className={`px-4 py-4 font-bold ${tx.amount.startsWith("+") ? "text-emerald-700" : "text-ink"}`}>{tx.amount}</td><td className="px-6 py-4"><span className={`rounded-full px-2.5 py-1 text-[9px] font-bold ${tx.status === "Received" ? "bg-emerald-50 text-emerald-700" : tx.status === "Pending" ? "bg-orange-50 text-orange-700" : "bg-slate-100 text-slate-500"}`}>{tx.status}</span></td></tr>)}</tbody> */}
+    <tbody>
+      {loading ? (
+        <tr>
+          <td colSpan="5" className="px-6 py-6 text-center text-slate-400">
+            Loading transactions...
+          </td>
+        </tr>
+      ) : error ? (
+        <tr>
+          <td colSpan="5" className="px-6 py-6 text-center text-red-500">
+            {error}
+          </td>
+        </tr>
+      ) : transactions.length === 0 ? (
+        <tr>
+          <td colSpan="5" className="px-6 py-6 text-center text-slate-400">
+            No transactions available.
+          </td>
+        </tr>
+      ) : (
+        transactions.slice(-4).reverse().map((tx) => (
+          <tr
+            key={tx.id}
+            className="border-b border-slate-100/80 last:border-0 text-[11px]"
+          >
+            <td className="px-6 py-4">
+              <p className="font-bold text-ink">{tx.category}</p>
+              <p className="mt-0.5 text-[9px] text-slate-400">
+                ID: {tx.id}
+              </p>
+            </td>
+
+            <td className="px-4 py-4 text-slate-500">
+              {tx.category}
+            </td>
+
+            <td className="px-4 py-4 text-slate-500">
+              {tx.date}
+            </td>
+
+            <td className={`px-4 py-4 font-bold ${
+              tx.type.toLowerCase() === "income"
+                ? "text-emerald-700"
+                : "text-ink"
+            }`}>
+              {tx.type.toLowerCase() === "income" ? "+" : "-"}
+              ₹{Number(tx.amount).toLocaleString("en-IN")}
+            </td>
+
+            <td className="px-6 py-4">
+              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-bold text-emerald-700">
+                Recorded
+              </span>
+            </td>
+          </tr>
+        ))
+      )}
+    </tbody>
           </table>
         </div>
         <div className="flex items-center gap-2 border-t border-slate-100 px-5 py-3 text-[9px] text-slate-400"><CircleAlert size={12} /> All figures and transactions shown are fictional placeholder data for UI development.</div>

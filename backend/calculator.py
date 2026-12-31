@@ -16,11 +16,29 @@ def create_transactions_table(connection):
     date TEXT NOT NULL,
     category TEXT NOT NULL,
     type TEXT NOT NULL,
-    amount REAL NOT NULL
+    amount REAL NOT NULL,
+    description TEXT DEFAULT '',
+    status TEXT DEFAULT 'Pending'
     )"""
 
     connection.execute(query)
-    connection.commit()  #commit() saves the data permanently
+    columns = [
+        row[1]
+        for row in connection.execute(
+            "PRAGMA table_info(transactions)"
+        ).fetchall()
+    ]
+
+    if "description" not in columns:
+        connection.execute(
+            "ALTER TABLE transactions ADD COLUMN description TEXT DEFAULT ''"
+        )
+
+    if "status" not in columns:
+        connection.execute(
+            "ALTER TABLE transactions ADD COLUMN status TEXT DEFAULT 'Pending'"
+        )
+        connection.commit()  #commit() saves the data permanently
 
 
 def insert_transaction(connection, transaction):
