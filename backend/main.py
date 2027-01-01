@@ -6,6 +6,7 @@ import io
 from backend.routes.cashflow import router as cashflow_router
 from backend.routes.transactions import router as transactions_router
 from backend.routes.payments import router as payments_router
+from backend.routes.credit_assessment import router as credit_assessment_router
 
 from backend.calculator import (
     connect_database,
@@ -35,6 +36,8 @@ app.add_middleware(
 app.include_router(cashflow_router)
 app.include_router(transactions_router)
 app.include_router(payments_router)
+app.include_router(credit_assessment_router)
+
 
 
 @app.on_event("startup")
