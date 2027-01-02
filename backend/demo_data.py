@@ -2,15 +2,17 @@
 from datetime import date, timedelta
 
 
-def load_demo_transactions(connection):
+def load_demo_transactions(connection, user_id):
 
-    # Prevent duplicate demo data
+    # Check for existing demo data belonging to this user
     existing = connection.execute(
         """
         SELECT COUNT(*)
         FROM transactions
         WHERE description LIKE 'CashGuard Demo%'
-        """
+        AND user_id = ?
+        """,
+        (user_id,)
     ).fetchone()[0]
 
     if existing > 0:
@@ -40,8 +42,8 @@ def load_demo_transactions(connection):
         connection.execute(
             """
             INSERT INTO transactions
-            (date, category, type, amount, description, status)
-            VALUES (?, ?, ?, ?, ?, ?)
+            (date, category, type, amount, description, status, user_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 transaction_date,
@@ -49,7 +51,8 @@ def load_demo_transactions(connection):
                 transaction_type,
                 amount,
                 description,
-                status
+                status,
+                user_id
             )
         )
 

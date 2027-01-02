@@ -9,19 +9,23 @@ pd.set_option('display.max_colwidth',None)
 def connect_database():
     connection = sqlite3.connect("business_finance.db")  #business_finance.db is the database filename
     return connection
+
 def create_transactions_table(connection):
     query = """
     CREATE TABLE IF NOT EXISTS transactions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    date TEXT NOT NULL,
-    category TEXT NOT NULL,
-    type TEXT NOT NULL,
-    amount REAL NOT NULL,
-    description TEXT DEFAULT '',
-    status TEXT DEFAULT 'Pending'
-    )"""
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        category TEXT NOT NULL,
+        type TEXT NOT NULL,
+        amount REAL NOT NULL,
+        description TEXT DEFAULT '',
+        status TEXT DEFAULT 'Pending',
+        user_id INTEGER REFERENCES users(id)
+    )
+    """
 
     connection.execute(query)
+
     columns = [
         row[1]
         for row in connection.execute(
@@ -38,8 +42,26 @@ def create_transactions_table(connection):
         connection.execute(
             "ALTER TABLE transactions ADD COLUMN status TEXT DEFAULT 'Pending'"
         )
-        connection.commit()  #commit() saves the data permanently
 
+    if "user_id" not in columns:
+        connection.execute(
+            "ALTER TABLE transactions ADD COLUMN user_id INTEGER REFERENCES users(id)"
+        )
+
+    connection.commit()
+
+def create_users_table(connection):
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    connection.commit()
 
 def insert_transaction(connection, transaction):
 
@@ -76,20 +98,35 @@ def insert_transaction(connection, transaction):
 
     connection.commit()
 
+def get_database_transactions(connection, user_id=None):
+    if user_id is None:
+        query = "SELECT * FROM transactions"
+        cursor = connection.execute(query)
+    else:
+        query = """
+        SELECT * FROM transactions
+        WHERE user_id = ?
+        """
+        cursor = connection.execute(query, (user_id,))
 
-def get_database_transactions(connection):
-    query = """
-    SELECT * FROM transactions
-    """
-    cursor = connection.execute(query)
-    transactions = cursor.fetchall()
-    return transactions
+    return cursor.fetchall()
 
-def database_to_dataframe(connection):
-    query = """
-    SELECT * FROM transactions
-    """
-    df = pd.read_sql_query(query, connection)
+
+def database_to_dataframe(connection, user_id=None):
+    if user_id is None:
+        query = "SELECT * FROM transactions"
+        df = pd.read_sql_query(query, connection)
+    else:
+        query = """
+        SELECT * FROM transactions
+        WHERE user_id = ?
+        """
+        df = pd.read_sql_query(
+            query,
+            connection,
+            params=(user_id,)
+        )
+
     return df
 
 def insert_multiple_transactions(connection, transactions):
@@ -109,18 +146,17 @@ def input_transactions_to_database(connection):
     insert_multiple_transactions(connection, all_transactions)
     print("Transactions saved to database successfully.")
 
-def get_transactions_for_calculation(connection):
-    df = database_to_dataframe(connection)
+def get_transactions_for_calculation(connection, user_id=None):
+    df = database_to_dataframe(connection, user_id)
 
     if df.empty:
         print("No transactions found in database.")
         return df
 
-    df = df.drop(columns=["id"])
+    df = df.drop(columns=["id", "user_id"], errors="ignore")
 
     raw_dates = df["date"].astype(str)
 
-    # Try both date formats
     df["date"] = pd.to_datetime(
         raw_dates,
         format="mixed",
@@ -129,10 +165,11 @@ def get_transactions_for_calculation(connection):
     )
 
     df = df.dropna(subset=["date"])
-
     df = df.sort_values(by="date")
 
     return df
+
+
 
 def clear_test_transactions(connection):
     connection.execute("DELETE FROM transactions")

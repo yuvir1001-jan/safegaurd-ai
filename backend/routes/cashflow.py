@@ -1,5 +1,6 @@
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from backend.auth import get_current_user
 from backend.calculator import (
     connect_database,
     get_database_transactions,
@@ -34,12 +35,13 @@ router = APIRouter(
 @router.get("/baseline", response_model=CashFlowBaselineResponse)
 def get_cashflow_baseline(
     opening_cash: float,
-    minimum_balance: float
+    minimum_balance: float,
+    current_user: dict = Depends(get_current_user)
 ):
     connection = connect_database()
 
     try:
-        df = get_transactions_for_calculation(connection)
+        df = get_transactions_for_calculation(connection, current_user["id"])
         if df.empty:
             raise HTTPException(
                 status_code=400,
@@ -66,12 +68,12 @@ def get_cashflow_baseline(
         connection.close()
 
 @router.get("/transactions")
-def get_cashflow_transactions():
+def get_cashflow_transactions(current_user: dict = Depends(get_current_user)):
 
     connection = connect_database()
 
     try:
-        transactions = get_database_transactions(connection)
+        transactions = get_database_transactions(connection, current_user["id"])
 
         return {
             "total_transactions": len(transactions),
@@ -91,12 +93,12 @@ def get_cashflow_transactions():
         connection.close()
 
 @router.get("/summary", response_model=CashFlowSummaryResponse)
-def get_cashflow_summary(opening_cash: float):
+def get_cashflow_summary(opening_cash: float, current_user: dict = Depends(get_current_user)):
 
     connection = connect_database()
 
     try:
-        df = get_transactions_for_calculation(connection)
+        df = get_transactions_for_calculation(connection, current_user["id"])
 
         if df.empty:
             total_income = 0
@@ -123,12 +125,12 @@ def get_cashflow_summary(opening_cash: float):
             connection.close()
 
 @router.get("/monthly-analysis")
-def get_monthly_analysis():
+def get_monthly_analysis(current_user: dict = Depends(get_current_user)):
 
     connection = connect_database()
 
     try:
-        df = get_transactions_for_calculation(connection)
+        df = get_transactions_for_calculation(connection, current_user["id"])
 
         if df.empty:
             return {"monthly_data": []}
@@ -153,13 +155,14 @@ def get_monthly_analysis():
 @router.get("/forecast", response_model=CashFlowForecastResponse)
 def get_cashflow_forecast(
     opening_cash: float,
-    minimum_balance: float
+    minimum_balance: float,
+    current_user: dict = Depends(get_current_user)
 ):
 
     connection = connect_database()
 
     try:
-        df = get_transactions_for_calculation(connection)
+        df = get_transactions_for_calculation(connection, current_user["id"])
 
         if df.empty:
             raise HTTPException(
@@ -219,13 +222,14 @@ def get_cashflow_forecast(
 @router.get("/insights", response_model=FinancialInsightsResponse)
 def get_financial_insights(
     opening_cash: float,
-    minimum_balance: float
+    minimum_balance: float,
+    current_user: dict = Depends(get_current_user)
 ):
 
     connection = connect_database()
 
     try:
-        df = get_transactions_for_calculation(connection)
+        df = get_transactions_for_calculation(connection, current_user["id"])
 
         if df.empty:
             raise HTTPException(
@@ -283,12 +287,12 @@ def get_financial_insights(
         connection.close()
 
 @router.get("/unusual-spending")
-def get_unusual_spending():
+def get_unusual_spending(current_user: dict = Depends(get_current_user)):
 
     connection = connect_database()
 
     try:
-        df = get_transactions_for_calculation(connection)
+        df = get_transactions_for_calculation(connection, current_user["id"])
 
         if df.empty:
             return {

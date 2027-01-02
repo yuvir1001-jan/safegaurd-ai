@@ -19,3 +19,8 @@ venv/
 
 #VS code  settings
 .vscode/
+
+.env
+business_finance.db
+business_finance_backup.db
+__pycache__/

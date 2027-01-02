@@ -1,17 +1,21 @@
-from fastapi import FastAPI, HTTPException, UploadFile, File
+
+from fastapi import FastAPI, HTTPException, UploadFile, File, Depends
 from fastapi.middleware.cors import CORSMiddleware
 import pandas as pd
 import io
 
 from backend.routes.cashflow import router as cashflow_router
 from backend.routes.transactions import router as transactions_router
+from backend.routes.auth import router as auth_router
+from backend.auth import get_current_user
+
 from backend.routes.payments import router as payments_router
 from backend.routes.credit_assessment import router as credit_assessment_router
-
 from backend.calculator import (
     connect_database,
     get_database_transactions,
-    create_transactions_table
+    create_transactions_table,
+    create_users_table
 )
 
 app = FastAPI(
@@ -35,16 +39,16 @@ app.add_middleware(
 
 app.include_router(cashflow_router)
 app.include_router(transactions_router)
+app.include_router(auth_router)
 app.include_router(payments_router)
 app.include_router(credit_assessment_router)
-
-
 
 @app.on_event("startup")
 def setup_database():
     connection = connect_database()
 
     try:
+        create_users_table(connection)
         create_transactions_table(connection)
 
         columns = [
@@ -62,6 +66,11 @@ def setup_database():
         if "status" not in columns:
             connection.execute(
                 "ALTER TABLE transactions ADD COLUMN status TEXT DEFAULT 'Pending'"
+            )
+
+        if "user_id" not in columns:
+            connection.execute(
+                "ALTER TABLE transactions ADD COLUMN user_id INTEGER REFERENCES users(id)"
             )
 
         connection.commit()
@@ -84,11 +93,16 @@ def health_check():
 
 
 @app.get("/api/database-status")
-def database_status():
+def database_status(
+    current_user: dict = Depends(get_current_user)
+):
     connection = connect_database()
 
     try:
-        transactions = get_database_transactions(connection)
+        transactions = get_database_transactions(
+            connection,
+            current_user["id"]
+        )
 
         return {
             "database": "connected",
@@ -100,9 +114,11 @@ def database_status():
 
 
 @app.post("/transactions/upload")
-async def upload_transactions(file: UploadFile = File(...)):
-
-    filename = file.filename.lower()
+async def upload_transactions(
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user)
+):
+    filename = (file.filename or "").lower()
 
     if not (
         filename.endswith(".csv")
@@ -196,10 +212,19 @@ async def upload_transactions(file: UploadFile = File(...)):
                 existing = connection.execute(
                     """
                     SELECT id FROM transactions
-                    WHERE date = ? AND category = ?
-                    AND type = ? AND amount = ?
+                    WHERE date = ?
+                    AND category = ?
+                    AND type = ?
+                    AND amount = ?
+                    AND user_id = ?
                     """,
-                    (date, category, transaction_type, float(amount))
+                    (
+                        date,
+                        category,
+                        transaction_type,
+                        float(amount),
+                        current_user["id"]
+                    )
                 ).fetchone()
 
                 if existing:
@@ -209,8 +234,8 @@ async def upload_transactions(file: UploadFile = File(...)):
                 connection.execute(
                     """
                     INSERT INTO transactions
-                    (date, category, type, amount, description, status)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    (date, category, type, amount, description, status, user_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         date,
@@ -218,7 +243,8 @@ async def upload_transactions(file: UploadFile = File(...)):
                         transaction_type,
                         float(amount),
                         description,
-                        status
+                        status,
+                        current_user["id"]
                     )
                 )
 

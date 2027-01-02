@@ -1,7 +1,10 @@
-from fastapi import APIRouter, HTTPException
+
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
+
 from backend.calculator import connect_database
 from backend.demo_data import load_demo_transactions
+from backend.auth import get_current_user
 
 router = APIRouter(prefix="/transactions", tags=["Transactions"])
 
@@ -16,13 +19,18 @@ class Transaction(BaseModel):
 
 
 @router.get("")
-def get_transactions():
+def get_transactions(current_user: dict = Depends(get_current_user)):
     connection = connect_database()
+
     try:
         rows = connection.execute(
-            """SELECT id, date, category, type, amount,
-                      description, status
-               FROM transactions ORDER BY id DESC"""
+            """
+            SELECT id, date, category, type, amount, description, status
+            FROM transactions
+            WHERE user_id = ?
+            ORDER BY id DESC
+            """,
+            (current_user["id"],)
         ).fetchall()
 
         return [
@@ -37,12 +45,16 @@ def get_transactions():
             }
             for row in rows
         ]
+
     finally:
         connection.close()
 
 
 @router.post("")
-def add_transaction(transaction: Transaction):
+def add_transaction(
+    transaction: Transaction,
+    current_user: dict = Depends(get_current_user)
+):
     if transaction.type not in ["income", "expense"]:
         raise HTTPException(400, "Invalid transaction type")
 
@@ -50,29 +62,41 @@ def add_transaction(transaction: Transaction):
         raise HTTPException(400, "Invalid transaction status")
 
     connection = connect_database()
+
     try:
         cursor = connection.execute(
-            """INSERT INTO transactions
-               (date, category, type, amount, description, status)
-               VALUES (?, ?, ?, ?, ?, ?)""",
+            """
+            INSERT INTO transactions
+            (date, category, type, amount, description, status, user_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
             (
                 transaction.date,
                 transaction.category,
                 transaction.type,
                 transaction.amount,
                 transaction.description,
-                transaction.status
+                transaction.status,
+                current_user["id"]
             )
         )
+
         connection.commit()
 
-        return {"message": "Transaction saved", "id": cursor.lastrowid}
+        return {
+            "message": "Transaction saved",
+            "id": cursor.lastrowid
+        }
+
     finally:
         connection.close()
 
 
 @router.delete("/{transaction_id}")
-def delete_transaction(transaction_id: str):
+def delete_transaction(
+    transaction_id: str,
+    current_user: dict = Depends(get_current_user)
+):
     if not transaction_id.startswith("CG-"):
         raise HTTPException(400, "Invalid transaction ID")
 
@@ -82,23 +106,33 @@ def delete_transaction(transaction_id: str):
         raise HTTPException(400, "Invalid transaction ID")
 
     connection = connect_database()
+
     try:
         cursor = connection.execute(
-            "DELETE FROM transactions WHERE id = ?",
-            (database_id,)
+            """
+            DELETE FROM transactions
+            WHERE id = ? AND user_id = ?
+            """,
+            (database_id, current_user["id"])
         )
+
         connection.commit()
 
         if cursor.rowcount == 0:
             raise HTTPException(404, "Transaction not found")
 
         return {"message": "Transaction deleted"}
+
     finally:
         connection.close()
 
-@router.put("/{transaction_id}")
-def update_transaction(transaction_id: str, transaction: Transaction):
 
+@router.put("/{transaction_id}")
+def update_transaction(
+    transaction_id: str,
+    transaction: Transaction,
+    current_user: dict = Depends(get_current_user)
+):
     if not transaction_id.startswith("CG-"):
         raise HTTPException(400, "Invalid transaction ID")
 
@@ -125,7 +159,7 @@ def update_transaction(transaction_id: str, transaction: Transaction):
                 amount = ?,
                 description = ?,
                 status = ?
-            WHERE id = ?
+            WHERE id = ? AND user_id = ?
             """,
             (
                 transaction.date,
@@ -134,7 +168,8 @@ def update_transaction(transaction_id: str, transaction: Transaction):
                 transaction.amount,
                 transaction.description,
                 transaction.status,
-                database_id
+                database_id,
+                current_user["id"]
             )
         )
 
@@ -151,12 +186,16 @@ def update_transaction(transaction_id: str, transaction: Transaction):
     finally:
         connection.close()
 
+
 @router.post("/demo-data")
-def add_demo_data():
+def add_demo_data(current_user: dict = Depends(get_current_user)):
     connection = connect_database()
 
     try:
-        loaded = load_demo_transactions(connection)
+        loaded = load_demo_transactions(
+            connection,
+            current_user["id"]
+        )
 
         if not loaded:
             return {
