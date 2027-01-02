@@ -10,6 +10,8 @@ import {
   SlidersHorizontal,
   TrendingDown,
   TrendingUp,
+  Download,
+  Clock3,
 } from "lucide-react";
 import { loadTransactions } from "../utils/transactionStorage";
 
@@ -273,6 +275,188 @@ function buildProjection({ openingCash, expectedInflow, expectedOutflow, salesCh
   };
 }
 
+
+function buildCashRunway({ projection, expectedInflow, expectedOutflow, salesChange, expenseChange }) {
+  const dailyInflow = (expectedInflow * (1 + salesChange / 100)) / 30;
+  const dailyOutflow = (expectedOutflow * (1 + expenseChange / 100)) / 30;
+  const netDailyBurn = dailyOutflow - dailyInflow;
+  const firstZeroDay = projection.days.find((day) => day.closing <= 0)?.day ?? null;
+
+  let daysUntilZero = null;
+  let status = "no-burn";
+  if (firstZeroDay !== null) {
+    daysUntilZero = firstZeroDay;
+    status = "depleted";
+  } else if (netDailyBurn > 0 && projection.closing > 0) {
+    daysUntilZero = 90 + projection.closing / netDailyBurn;
+    status = "burning";
+  } else if (netDailyBurn <= 0) {
+    status = "sustainable";
+  }
+
+  // Keep the visual horizon readable: show up to 365 days, even if the
+  // calculated runway is longer. The post-Day-90 segment is a steady-state estimate.
+  const chartEndDay = daysUntilZero === null
+    ? 90
+    : Math.max(1, Math.min(365, Math.ceil(daysUntilZero)));
+  const chartPoints = projection.days.slice(0, Math.min(90, chartEndDay)).map((day) => ({
+    day: day.day,
+    closing: day.closing,
+  }));
+
+  if (chartEndDay > 90 && status === "burning") {
+    for (let day = 91; day <= chartEndDay; day += 1) {
+      chartPoints.push({
+        day,
+        closing: projection.closing - netDailyBurn * (day - 90),
+      });
+    }
+  }
+
+  return {
+    status,
+    daysUntilZero,
+    netDailyBurn,
+    dailyInflow,
+    dailyOutflow,
+    chartPoints,
+    chartEndDay,
+    exceedsChartHorizon: daysUntilZero !== null && daysUntilZero > 365,
+  };
+}
+
+function CashRunwayCard({ runway }) {
+  const values = runway.chartPoints.map((point) => point.closing);
+  const minValue = Math.min(0, ...values);
+  const maxValue = Math.max(1, ...values);
+  const valueRange = Math.max(1, maxValue - minValue);
+  const width = 620;
+  const height = 230;
+  const left = 36;
+  const right = 16;
+  const top = 18;
+  const bottom = 34;
+  const x = (index) => left + (index / Math.max(1, runway.chartPoints.length - 1)) * (width - left - right);
+  const y = (value) => top + ((maxValue - value) / valueRange) * (height - top - bottom);
+  const linePoints = runway.chartPoints.map((point, index) => `${x(index)},${y(point.closing)}`).join(" ");
+  const zeroY = y(0);
+  const statusText = runway.status === "depleted"
+    ? `Cash reaches zero around Day ${runway.daysUntilZero}.`
+    : runway.status === "burning"
+      ? runway.exceedsChartHorizon
+        ? `Estimated runway is more than 365 days (about ${Math.ceil(runway.daysUntilZero)} days at the current net burn).`
+        : `At the current net burn, cash is estimated to reach zero around Day ${Math.ceil(runway.daysUntilZero)}.`
+      : "Under the current assumptions, projected daily inflows cover or exceed daily outflows after the initial projection.";
+
+  return (
+    <section className="glass-card mt-5 rounded-2xl p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl bg-[#edf1fa] p-2.5 text-[#5265a8]"><Clock3 size={20} /></div>
+          <div>
+            <h2 className="font-['Manrope'] text-sm font-extrabold text-ink">Cash runway analysis</h2>
+            <p className="mt-1 text-[11px] text-slate-400">How long available cash can cover expenses under the selected scenario.</p>
+          </div>
+        </div>
+        <span className={`rounded-full px-3 py-1 text-[10px] font-bold ${runway.status === "depleted" ? "bg-rose-50 text-rose-700" : runway.status === "burning" ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>
+          {runway.status === "depleted" ? "Cash depleted in projection" : runway.status === "burning" ? "Net cash burn" : "No net cash burn"}
+        </span>
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl bg-white/65 p-3">
+          <p className="text-[10px] font-semibold text-slate-500">Estimated cash runway</p>
+          <p className="mt-1 text-lg font-extrabold text-ink">{runway.daysUntilZero === null ? "No depletion" : `~${Math.ceil(runway.daysUntilZero)} days`}</p>
+        </div>
+        <div className="rounded-xl bg-white/65 p-3">
+          <p className="text-[10px] font-semibold text-slate-500">Average daily outflow</p>
+          <p className="mt-1 text-lg font-extrabold text-ink">{money(runway.dailyOutflow)}</p>
+        </div>
+        <div className="rounded-xl bg-white/65 p-3">
+          <p className="text-[10px] font-semibold text-slate-500">Average daily net burn</p>
+          <p className={`mt-1 text-lg font-extrabold ${runway.netDailyBurn > 0 ? "text-amber-700" : "text-emerald-700"}`}>{runway.netDailyBurn > 0 ? money(runway.netDailyBurn) : `${money(Math.abs(runway.netDailyBurn))} surplus`}</p>
+        </div>
+      </div>
+
+      <div className="mt-4 rounded-xl border border-slate-200 bg-white/70 p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-extrabold text-ink">Projected available cash</p>
+          <p className="text-[10px] text-slate-400">Zero line marks cash exhaustion</p>
+        </div>
+        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Projected cash runway graph showing estimated cash balance over time" className="block h-auto w-full">
+          {[0, 1, 2, 3].map((tick) => {
+            const gridY = top + (tick / 3) * (height - top - bottom);
+            return <line key={tick} x1={left} x2={width - right} y1={gridY} y2={gridY} stroke="#e2e8f0" strokeDasharray="4 5" />;
+          })}
+          <line x1={left} x2={width - right} y1={zeroY} y2={zeroY} stroke="#e11d48" strokeWidth="1.5" strokeDasharray="6 4" />
+          <polyline points={linePoints} fill="none" stroke="#5265a8" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx={x(0)} cy={y(runway.chartPoints[0].closing)} r="4" fill="#5265a8" />
+          {runway.daysUntilZero !== null && runway.daysUntilZero <= runway.chartEndDay && (
+            <circle cx={x(Math.min(runway.chartPoints.length - 1, Math.max(0, Math.ceil(runway.daysUntilZero) - 1)))} cy={zeroY} r="5" fill="#e11d48" stroke="white" strokeWidth="2" />
+          )}
+          <text x={left} y={height - 10} fill="#94a3b8" fontSize="10">Day 1</text>
+          <text x={width - right} y={height - 10} textAnchor="end" fill="#94a3b8" fontSize="10">Day {runway.chartEndDay}</text>
+          <text x={width - right - 2} y={Math.max(12, zeroY - 6)} textAnchor="end" fill="#e11d48" fontSize="9">₹0</text>
+        </svg>
+        <p className="mt-2 text-xs leading-5 text-slate-600">{statusText}</p>
+      </div>
+      <p className="mt-3 text-[10px] leading-5 text-slate-400">Runway uses the selected scenario's daily cash-flow projection. After Day 90, the graph extends the same daily inflow and outflow assumptions; this is an estimate, not a guarantee. If inflows cover outflows, the tool reports no depletion under the current assumptions.</p>
+    </section>
+  );
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[character]));
+}
+
+function createReportHtml({ scenario, openingCash, expectedInflow, expectedOutflow, safeLimit, salesChange, expenseChange, paymentDelay, oneTimeCost, baseline, simulated, difference, risk, insights, runway }) {
+  const reportRows = simulated.months.map((month) => `<tr><td>${escapeHtml(month.name)}</td><td>${money(month.opening)}</td><td>${money(month.inflow)}</td><td>${money(month.outflow)}</td><td>${money(month.closing)}</td></tr>`).join("");
+  const insightRows = insights.map((insight) => `<li>${escapeHtml(insight)}</li>`).join("");
+  const graphValues = simulated.days.map((day) => day.closing);
+  const graphMin = Math.min(0, ...graphValues);
+  const graphMax = Math.max(1, ...graphValues);
+  const graphRange = Math.max(1, graphMax - graphMin);
+  const chartPoints = simulated.days.map((day, index) => {
+    const x = 30 + (index / 89) * 540;
+    const y = 175 - ((day.closing - graphMin) / graphRange) * 145;
+    return `${x},${y}`;
+  }).join(" ");
+  const zeroY = 30 + ((graphMax - 0) / graphRange) * 145;
+  const runwayValues = runway.chartPoints.map((point) => point.closing);
+  const runwayMin = Math.min(0, ...runwayValues);
+  const runwayMax = Math.max(1, ...runwayValues);
+  const runwayRange = Math.max(1, runwayMax - runwayMin);
+  const runwaySvgPoints = runway.chartPoints.map((point, index) => {
+    const x = 30 + (index / Math.max(1, runway.chartPoints.length - 1)) * 540;
+    const y = 175 - ((point.closing - runwayMin) / runwayRange) * 145;
+    return `${x},${y}`;
+  }).join(" ");
+  const runwayZeroY = 30 + ((runwayMax - 0) / runwayRange) * 145;
+  const runwayText = runway.daysUntilZero === null
+    ? "No cash depletion under the current inflow and outflow assumptions."
+    : `Estimated cash depletion around Day ${Math.ceil(runway.daysUntilZero)}.`;
+
+  return `<!doctype html><html><head><meta charset="utf-8"><title>CashGuard AI - Simulation Report</title><style>
+    *{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;margin:0;padding:34px;line-height:1.45}h1{margin:0 0 5px;font-size:24px}h2{font-size:16px;margin:25px 0 9px;color:#26365d}p,li{font-size:12px;color:#536078}.muted{color:#7b879b;font-size:11px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}.card{border:1px solid #dfe5ef;border-radius:10px;padding:12px}.card small{display:block;color:#68758a;font-size:10px}.card strong{display:block;margin-top:5px;font-size:17px}table{width:100%;border-collapse:collapse;font-size:11px}th,td{text-align:left;padding:9px;border-bottom:1px solid #e5eaf1}th{color:#68758a;background:#f5f7fb}.formula{background:#f5f7fb;padding:10px;border-radius:7px;font-size:11px;color:#34415b}.chart{width:100%;border:1px solid #e1e6ef;border-radius:10px;padding:10px}.notice{padding:11px;border-radius:8px;background:#f5f7fb;font-size:12px}@media print{body{padding:18px}.no-print{display:none}}
+    </style></head><body>
+    <h1>CashGuard AI – Simulation Report</h1><p class="muted">Generated from the current simulator assumptions. Values are illustrative estimates, not verified business records.</p>
+    <h2>Scenario overview</h2><div class="grid"><div class="card"><small>Selected scenario</small><strong>${escapeHtml(scenario)}</strong></div><div class="card"><small>Baseline closing cash</small><strong>${money(baseline.closing)}</strong></div><div class="card"><small>Scenario closing cash</small><strong>${money(simulated.closing)}</strong></div></div>
+    <h2>Financial assumptions</h2><table><tbody><tr><td>Opening cash</td><td>${money(openingCash)}</td></tr><tr><td>Expected monthly inflow</td><td>${money(expectedInflow)}</td></tr><tr><td>Expected monthly outflow</td><td>${money(expectedOutflow)}</td></tr><tr><td>Minimum safe cash balance</td><td>${money(safeLimit)}</td></tr><tr><td>Sales change</td><td>${salesChange}%</td></tr><tr><td>Expense change</td><td>${expenseChange}%</td></tr><tr><td>Payment delay</td><td>${paymentDelay} days</td></tr><tr><td>One-time cost</td><td>${money(oneTimeCost)}</td></tr></tbody></table>
+    <h2>Results and risk</h2><div class="grid"><div class="card"><small>Change vs baseline</small><strong>${difference >= 0 ? "+" : "−"}${money(Math.abs(difference))}</strong></div><div class="card"><small>Lowest projected balance</small><strong>${money(risk.lowestBalance)}</strong></div><div class="card"><small>First safe-limit breach</small><strong>${risk.firstBreachDay ? `Day ${risk.firstBreachDay}` : "No breach"}</strong></div></div>
+    <div class="notice"><strong>Cash safety:</strong> ${risk.level === "critical" ? "Critical – projected cash becomes negative." : risk.level === "warning" ? "Warning – projected cash falls below the selected safe limit." : "Safe – projected cash stays at or above the selected safe limit."} Additional cash needed to restore the lowest balance to the safe limit: ${money(risk.additionalCashNeeded)}.</div>
+    <h2>Cash runway</h2><div class="notice"><strong>${runway.daysUntilZero === null ? "No depletion estimated" : `Estimated runway: ${Math.ceil(runway.daysUntilZero)} days`}</strong><br>${escapeHtml(runwayText)} Average daily outflow: ${money(runway.dailyOutflow)}. Average daily net burn: ${money(runway.netDailyBurn)}.</div>
+    <div class="chart" style="margin-top:10px"><svg viewBox="0 0 600 205" width="100%" role="img" aria-label="Cash runway graph"><line x1="30" x2="570" y1="${runwayZeroY}" y2="${runwayZeroY}" stroke="#e11d48" stroke-dasharray="5 4"/><polyline points="${runwaySvgPoints}" fill="none" stroke="#5265a8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="30" y="198" font-size="10" fill="#7b879b">Day 1</text><text x="570" y="198" text-anchor="end" font-size="10" fill="#7b879b">Day ${runway.chartEndDay}</text></svg></div>
+    <h2>90-day scenario cash balance</h2><div class="chart"><svg viewBox="0 0 600 205" width="100%" role="img" aria-label="Scenario closing cash balance over 90 days"><line x1="30" x2="570" y1="${zeroY}" y2="${zeroY}" stroke="#e11d48" stroke-dasharray="5 4"/><polyline points="${chartPoints}" fill="none" stroke="#5265a8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="30" y="198" font-size="10" fill="#7b879b">Day 1</text><text x="570" y="198" text-anchor="end" font-size="10" fill="#7b879b">Day 90</text></svg></div>
+    <h2>Monthly breakdown</h2><table><thead><tr><th>Period</th><th>Opening cash</th><th>Cash received</th><th>Cash spent</th><th>Closing cash</th></tr></thead><tbody>${reportRows}</tbody></table>
+    <h2>Scenario insights</h2><ul>${insightRows}</ul>
+    <h2>Key formulas</h2><p class="formula">Closing cash = Opening cash + Cash inflow − Cash outflow</p><p class="formula">Adjusted daily inflow = (Monthly expected inflow × (1 + Sales change ÷ 100)) ÷ 30</p><p class="formula">Adjusted daily outflow = (Monthly expected outflow × (1 + Expense change ÷ 100)) ÷ 30</p><p class="formula">Additional cash needed = max(0, Safe limit − Lowest projected balance)</p>
+    <p class="muted">Important: Monthly assumptions are distributed evenly across 30 days. The post-Day-90 cash runway is a steady-state estimate based on the same daily inflow and outflow assumptions. This report is for scenario exploration only, not a credit decision or financial advice.</p>
+    <p class="no-print muted">Use your browser's Print dialog and choose “Save as PDF” to save this report.</p>
+    <script>window.addEventListener('load',function(){setTimeout(function(){window.print()},350)})</script></body></html>`;
+}
+
 export default function Simulator() {
   const [openingCash, setOpeningCash] = useState(842500);
   const [expectedInflow, setExpectedInflow] = useState(1280000);
@@ -306,6 +490,45 @@ export default function Simulator() {
   );
 
   const difference = simulated.closing - baseline.closing;
+
+  const runway = useMemo(
+    () => buildCashRunway({
+      projection: simulated,
+      expectedInflow,
+      expectedOutflow,
+      salesChange,
+      expenseChange,
+    }),
+    [simulated, expectedInflow, expectedOutflow, salesChange, expenseChange]
+  );
+
+  const exportReport = () => {
+    const reportHtml = createReportHtml({
+      scenario,
+      openingCash,
+      expectedInflow,
+      expectedOutflow,
+      safeLimit,
+      salesChange,
+      expenseChange,
+      paymentDelay,
+      oneTimeCost,
+      baseline,
+      simulated,
+      difference,
+      risk,
+      insights: scenarioInsights,
+      runway,
+    });
+    const reportWindow = window.open("", "_blank");
+    if (!reportWindow) {
+      window.alert("Please allow pop-ups for this site to export your simulation report.");
+      return;
+    }
+    reportWindow.document.open();
+    reportWindow.document.write(reportHtml);
+    reportWindow.document.close();
+  };
 
   // Risk is evaluated against every projected daily closing balance,
   // not only the final balance at the end of Month 3.
@@ -364,7 +587,12 @@ export default function Simulator() {
           <Activity size={16} className="text-[#5265a8]" />
           <span>{transactionCount ? `${transactionCount} saved transactions found. Baseline values below are editable planning assumptions.` : "Using editable demo planning assumptions. Connect transaction data in a later integration step."}</span>
         </div>
-        <span className="rounded-full bg-[#edf1fa] px-3 py-1 text-[10px] font-bold text-ink">What-if analysis · 90-day model</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-[#edf1fa] px-3 py-1 text-[10px] font-bold text-ink">What-if analysis · 90-day model</span>
+          <button type="button" onClick={exportReport} className="inline-flex items-center gap-2 rounded-xl bg-ink px-3 py-2 text-[11px] font-bold text-white shadow-sm transition hover:opacity-90">
+            <Download size={14} /> Export report
+          </button>
+        </div>
       </div>
 
       <section className="glass-card mb-5 rounded-2xl p-5 sm:p-6">
@@ -565,6 +793,8 @@ export default function Simulator() {
         </ul>
         <p className="mt-3 text-[10px] leading-5 text-slate-400">Insights are generated from the scenario inputs and arithmetic results; they are rule-based explanations, not AI-generated predictions or financial advice.</p>
       </section>
+
+      <CashRunwayCard runway={runway} />
 
       <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
         <ComparisonChart baseline={baseline} simulated={simulated} selectedRange={selectedRange} onRangeChange={setSelectedRange} />
