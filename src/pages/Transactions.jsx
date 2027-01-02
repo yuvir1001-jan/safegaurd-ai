@@ -13,6 +13,13 @@ import {
 import { loadDemoData } from "../utils/api";
 
 const API_URL = "http://127.0.0.1:8000";
+function getAuthHeaders() {
+  const token = localStorage.getItem("cashguard_token");
+
+  return token
+    ? { Authorization: `Bearer ${token}` }
+    : {};
+}
 
 export default function Transactions() {
   const [transactions, setTransactions] = useState([]);
@@ -54,7 +61,9 @@ export default function Transactions() {
   // Load transactions from backend
   async function loadBackendTransactions() {
     try {
-      const response = await fetch(`${API_URL}/transactions`);
+      const response = await fetch(`${API_URL}/transactions`, {
+        headers: getAuthHeaders(),
+      });
 
       if (!response.ok) {
         throw new Error("Could not load transactions.");
@@ -161,6 +170,7 @@ export default function Transactions() {
         `${API_URL}/transactions/upload`,
         {
           method: "POST",
+          headers: getAuthHeaders(),
           body: uploadFormData,
         }
       );
@@ -220,6 +230,7 @@ export default function Transactions() {
 
           headers: {
             "Content-Type": "application/json",
+            ...getAuthHeaders(),
           },
 
           body: JSON.stringify({
@@ -266,6 +277,7 @@ export default function Transactions() {
         `${API_URL}/transactions/${encodeURIComponent(id)}`,
         {
           method: "DELETE",
+          headers: getAuthHeaders(),
         }
       );
 
