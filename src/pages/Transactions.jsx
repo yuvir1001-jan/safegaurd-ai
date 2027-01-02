@@ -1,4 +1,5 @@
 ﻿
+
 import { useState, useEffect, useRef } from "react";
 import PageHeader from "../components/PageHeader";
 import {
@@ -8,7 +9,10 @@ import {
   Trash2,
   Upload,
   Database,
-  Pencil
+  Pencil,
+  Filter,
+  RotateCcw,
+  ChevronDown
 } from "lucide-react";
 import { loadDemoData } from "../utils/api";
 
@@ -19,6 +23,16 @@ export default function Transactions() {
   const [showForm, setShowForm] = useState(false);
   const [search, setSearch] = useState("");
   const [editingId, setEditingId] = useState(null);
+  const [showFilters, setShowFilters] = useState(false);
+
+  const [filters, setFilters] = useState({
+    type: "all",
+    category: "all",
+    fromDate: "",
+    toDate: "",
+    minAmount: "",
+    maxAmount: ""
+  });
 
   const [formData, setFormData] = useState({
     type: "income",
@@ -35,7 +49,21 @@ export default function Transactions() {
 
   const fileInputRef = useRef(null);
 
-  // Load demo data
+  const categories = [
+    ...new Set(
+      transactions
+        .map(tx => tx.category)
+        .filter(Boolean)
+    )
+  ].sort();
+
+  const activeFilterCount = Object.entries(filters).filter(
+    ([key, value]) =>
+      key === "type" || key === "category"
+        ? value !== "all"
+        : value !== ""
+  ).length;
+
   const handleLoadDemoData = async () => {
     try {
       const result = await loadDemoData();
@@ -51,7 +79,6 @@ export default function Transactions() {
     }
   };
 
-  // Load transactions from backend
   async function loadBackendTransactions() {
     try {
       const response = await fetch(`${API_URL}/transactions`);
@@ -78,7 +105,6 @@ export default function Transactions() {
     loadBackendTransactions();
   }, []);
 
-  // Hide message after 3 seconds
   useEffect(() => {
     if (!message) return;
 
@@ -94,7 +120,6 @@ export default function Transactions() {
     setMessage(text);
   }
 
-  // Edit transaction
   function handleEdit(tx) {
     setEditingId(tx.id);
 
@@ -110,7 +135,6 @@ export default function Transactions() {
     setShowForm(true);
   }
 
-  // Handle form input changes
   function handleChange(e) {
     setFormData({
       ...formData,
@@ -118,7 +142,6 @@ export default function Transactions() {
     });
   }
 
-  // Reset form
   function resetForm() {
     setFormData({
       type: "income",
@@ -133,7 +156,6 @@ export default function Transactions() {
     setShowForm(false);
   }
 
-  // Upload CSV or Excel file
   async function handleFileUpload(e) {
     const file = e.target.files[0];
 
@@ -192,7 +214,6 @@ export default function Transactions() {
     }
   }
 
-  // Add or update transaction
   async function handleSubmit(e) {
     e.preventDefault();
 
@@ -253,7 +274,6 @@ export default function Transactions() {
     }
   }
 
-  // Delete transaction
   async function deleteTransaction(id) {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this transaction?"
@@ -285,9 +305,28 @@ export default function Transactions() {
     }
   }
 
-  // Search transactions
-  const filteredTransactions = transactions.filter(tx =>
-    (
+  function updateFilter(key, value) {
+    setFilters(previous => ({
+      ...previous,
+      [key]: value
+    }));
+  }
+
+  function resetFilters() {
+    setSearch("");
+
+    setFilters({
+      type: "all",
+      category: "all",
+      fromDate: "",
+      toDate: "",
+      minAmount: "",
+      maxAmount: ""
+    });
+  }
+
+  const filteredTransactions = transactions.filter(tx => {
+    const searchText = (
       (tx.category || "") +
       " " +
       (tx.description || "") +
@@ -295,12 +334,53 @@ export default function Transactions() {
       (tx.type || "") +
       " " +
       (tx.status || "")
-    ).toLowerCase().includes(search.toLowerCase())
-  );
+    ).toLowerCase();
+
+    const matchesSearch = searchText.includes(
+      search.toLowerCase()
+    );
+
+    const matchesType =
+      filters.type === "all" ||
+      (tx.type || "").toLowerCase() === filters.type;
+
+    const matchesCategory =
+      filters.category === "all" ||
+      tx.category === filters.category;
+
+    const transactionDate = (tx.date || "").slice(0, 10);
+
+    const matchesFromDate =
+      !filters.fromDate ||
+      transactionDate >= filters.fromDate;
+
+    const matchesToDate =
+      !filters.toDate ||
+      transactionDate <= filters.toDate;
+
+    const amount = Number(tx.amount) || 0;
+
+    const matchesMinAmount =
+      filters.minAmount === "" ||
+      amount >= Number(filters.minAmount);
+
+    const matchesMaxAmount =
+      filters.maxAmount === "" ||
+      amount <= Number(filters.maxAmount);
+
+    return (
+      matchesSearch &&
+      matchesType &&
+      matchesCategory &&
+      matchesFromDate &&
+      matchesToDate &&
+      matchesMinAmount &&
+      matchesMaxAmount
+    );
+  });
 
   const displayTransactions = filteredTransactions;
 
-  // Export CSV
   function exportTransactions() {
     if (transactions.length === 0) {
       showPageMessage(
@@ -321,7 +401,7 @@ export default function Transactions() {
         "Status"
       ],
 
-      ...transactions.map(tx => [
+      ...displayTransactions.map(tx => [
         tx.id,
         tx.type,
         tx.amount,
@@ -513,16 +593,44 @@ export default function Transactions() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 p-5">
 
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 py-2 text-slate-400">
+          <div className="flex flex-wrap items-center gap-2">
 
-            <Search size={14} />
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 py-2 text-slate-400">
 
-            <input
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search transactions..."
-              className="w-40 bg-transparent text-xs outline-none sm:w-56"
-            />
+              <Search size={14} />
+
+              <input
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search transactions..."
+                className="w-40 bg-transparent text-xs outline-none sm:w-56"
+              />
+
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowFilters(!showFilters)}
+              className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-[10px] font-bold ${
+                showFilters || activeFilterCount > 0
+                  ? "border-ink bg-ink text-white"
+                  : "border-slate-200 bg-white/70 text-slate-500"
+              }`}
+            >
+              <Filter size={13} />
+              Advanced Filters
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-white px-1.5 py-0.5 text-ink">
+                  {activeFilterCount}
+                </span>
+              )}
+              <ChevronDown
+                size={13}
+                className={`transition-transform ${
+                  showFilters ? "rotate-180" : ""
+                }`}
+              />
+            </button>
 
           </div>
 
@@ -534,6 +642,126 @@ export default function Transactions() {
             Export
           </button>
 
+        </div>
+
+        {showFilters && (
+          <div className="border-t border-slate-100 bg-slate-50/50 p-5">
+
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="flex items-center gap-2 text-xs font-bold text-ink">
+                <Filter size={14} />
+                Filter Transactions
+              </h3>
+
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="flex items-center gap-1 text-[10px] font-bold text-red-500 hover:text-red-700"
+              >
+                <RotateCcw size={12} />
+                Reset All
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+
+              <div>
+                <label className="mb-1.5 block text-[10px] font-bold text-slate-500">
+                  Transaction Type
+                </label>
+                <select
+                  value={filters.type}
+                  onChange={e => updateFilter("type", e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs outline-none"
+                >
+                  <option value="all">All Types</option>
+                  <option value="income">Income</option>
+                  <option value="expense">Expense</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[10px] font-bold text-slate-500">
+                  Category
+                </label>
+                <select
+                  value={filters.category}
+                  onChange={e => updateFilter("category", e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs outline-none"
+                >
+                  <option value="all">All Categories</option>
+                  {categories.map(category => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[10px] font-bold text-slate-500">
+                  From Date
+                </label>
+                <input
+                  type="date"
+                  value={filters.fromDate}
+                  max={filters.toDate || undefined}
+                  onChange={e => updateFilter("fromDate", e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[10px] font-bold text-slate-500">
+                  To Date
+                </label>
+                <input
+                  type="date"
+                  value={filters.toDate}
+                  min={filters.fromDate || undefined}
+                  onChange={e => updateFilter("toDate", e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[10px] font-bold text-slate-500">
+                  Minimum Amount (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Min amount"
+                  value={filters.minAmount}
+                  onChange={e => updateFilter("minAmount", e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[10px] font-bold text-slate-500">
+                  Maximum Amount (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Max amount"
+                  value={filters.maxAmount}
+                  onChange={e => updateFilter("maxAmount", e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs outline-none"
+                />
+              </div>
+
+            </div>
+
+          </div>
+        )}
+
+        <div className="border-t border-slate-100 px-5 py-3">
+          <p className="text-[10px] text-slate-400">
+            Showing <span className="font-bold text-ink">{displayTransactions.length}</span> of{" "}
+            <span className="font-bold text-ink">{transactions.length}</span> transactions
+          </p>
         </div>
 
         <div className="overflow-x-auto">
@@ -641,7 +869,3 @@ export default function Transactions() {
     </>
   );
 }
-
-
-
-
